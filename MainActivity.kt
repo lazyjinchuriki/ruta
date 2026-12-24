@@ -1923,18 +1923,8 @@ class MainActivity : Activity(), Host {
     override val popupTestRunning: Boolean get() = !Demo.active && connection.popupTestRunning
 
     override fun testAssistant() {
-        // Without "Display over other apps" the handlebar can only open the assistant, not make it listen,
-        // while Ruta is in the background: offer the settings page once per tap until it is granted.
-        if (!PhoneBridge.canStartFromBackground()) {
-            appendLog("Assistant test: 'Display over other apps' not granted; opening its settings page")
-            showSnackbar("Allow Ruta to display over other apps, then test again")
-            runCatching {
-                startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
-            }
-            return
-        }
         val sent = PhoneBridge.pressAssistantKey()
-        appendLog(if (sent) "Assistant test: voice command sent" else "Assistant test: not sent")
+        appendLog(if (sent) "Assistant test: headset long press sent" else "Assistant test: not sent")
         if (!sent) showSnackbar("Could not open the assistant")
     }
 

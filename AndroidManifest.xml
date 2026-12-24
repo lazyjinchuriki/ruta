@@ -19,9 +19,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <!-- Optional, granted by the rider in Android settings ("Display over other apps"): lets Ruta open the
-         phone's assistant in listening mode from the handlebar while Ruta is in the background. Ruta draws no overlay. -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <!-- Calls on the TFT: incoming number, caller name, accept/reject from the handlebar.
          SMS permissions are deliberately absent (counts come from the notification listener). -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
