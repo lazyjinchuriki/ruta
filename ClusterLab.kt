@@ -19,6 +19,11 @@ data class LabStep(
     val label: String,
     val call: TcuCallState = TcuCallState.NONE,
     val caller: String? = null,
+    /** Second half of the two-part caller form (7 + 7 bytes); null = one 14-byte field. */
+    val caller2: String? = null,
+    /** Unread-message and missed-call counts of 0x0301 during the step; null = the phone's real ones. */
+    val unread: Int? = null,
+    val missed: Int? = null,
     /** Song text; null clears it. */
     val song: MusicMeta? = null,
     /** 0x0304: media session flag and playing flag while this step runs. */
@@ -44,6 +49,15 @@ object ClusterLab {
         LabStep(3, "no call"),
         LabStep(8, "incoming call; press REJECT", call = TcuCallState.INCOMING, caller = "S11 REJECT ME"),
         LabStep(10, "no call, nothing showing; press ACCEPT, then REJECT, then the voice button", song = MusicMeta("S12 PRESS BTNS", "NO POPUP")),
+        LabStep(6, "incoming call, 14-character caller; how much of 12345678901234 shows", call = TcuCallState.INCOMING, caller = "12345678901234"),
+        LabStep(3, "no call"),
+        LabStep(6, "incoming call, two-part caller ABCDEFG + 1234567; one line or two", call = TcuCallState.INCOMING, caller = "ABCDEFG", caller2 = "1234567"),
+        LabStep(3, "no call"),
+        LabStep(5, "call ended with caller text and no call before it; does a text banner show", call = TcuCallState.ENDED, caller = "S MSG BANNER"),
+        LabStep(3, "no call"),
+        LabStep(5, "7 unread messages; look at the envelope icon", unread = 7, missed = 0, song = MusicMeta("UNREAD 7", "NO MISSED")),
+        LabStep(5, "3 missed calls, no unread; look at the top icons", unread = 0, missed = 3, song = MusicMeta("MISSED 3", "NO UNREAD")),
+        LabStep(4, "no unread, no missed", unread = 0, missed = 0, song = MusicMeta("ICONS OFF", "NONE")),
         LabStep(3, "voice: listening", voice = VoiceAssistState.LISTENING, song = MusicMeta("S13 VOICE", "LISTENING")),
         LabStep(3, "voice: processing", voice = VoiceAssistState.PROCESSING, song = MusicMeta("S14 VOICE", "PROCESSING")),
         LabStep(3, "voice: responding", voice = VoiceAssistState.RESPONDING, song = MusicMeta("S15 VOICE", "RESPONDING")),

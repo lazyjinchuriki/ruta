@@ -403,6 +403,9 @@ interface Host {
 
     val popupTestRunning: Boolean get() = false
 
+    /** Opens the phone's assistant the way the handlebar gesture does (PhoneBridge.pressAssistantKey); works without a scooter. */
+    fun testAssistant() {}
+
     /** True while the display test or road-name test runs. */
     val displayTestRunning: Boolean get() = false
 

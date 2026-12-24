@@ -1922,6 +1922,12 @@ class MainActivity : Activity(), Host {
 
     override val popupTestRunning: Boolean get() = !Demo.active && connection.popupTestRunning
 
+    override fun testAssistant() {
+        val sent = PhoneBridge.pressAssistantKey()
+        appendLog(if (sent) "Assistant test: headset long press sent" else "Assistant test: not sent")
+        if (!sent) showSnackbar("Could not send the assistant key")
+    }
+
     override fun startRoadNameTest() {
         if (needsLink()) return
         connection.startRoadWidthTest()

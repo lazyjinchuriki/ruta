@@ -674,13 +674,13 @@ class ScooterConnection(
         val status = PhoneStatus(
             battery, signal, now.hour, now.minute, now.second,
             headset = PhoneBridge.headset,
-            missedCallAlert = missed > 0, callState = callState,
-            smsFlag = counts.unreadMessages > 0, smsCount = counts.unreadMessages, missedCount = missed,
+            missedCallAlert = (lab?.missed ?: missed) > 0, callState = callState,
+            smsFlag = (lab?.unread ?: counts.unreadMessages) > 0, smsCount = lab?.unread ?: counts.unreadMessages, missedCount = lab?.missed ?: missed,
             callDurationS = if (lab != null) (ClusterLab.intoStep(uptime - labStartedAt) / 1000).toInt() else if (calls) call.durationS(uptime) else 0
         )
         write(Tcu.PHONE_STATE, status.encode(), critical = false, maxTries = 1, replaceable = true)
         lastStatusKey = statusKey()
-        val caller = if (lab != null) lab.caller?.let { CallerInfo(it) } else if (callState.showsCaller) CallerInfo.forCall(call.name, call.number) else null
+        val caller = if (lab != null) lab.caller?.let { CallerInfo(it, lab.caller2.orEmpty()) } else if (callState.showsCaller) CallerInfo.forCall(call.name, call.number) else null
         if (caller != null && characteristic(Tcu.CALLER_INFO) != null) write(Tcu.CALLER_INFO, caller.encode(), critical = false, maxTries = 1, replaceable = true)
         if (callState != lastCallLogged) {
             lastCallLogged = callState
@@ -831,6 +831,20 @@ class ScooterConnection(
             return
         }
         if (!handlebarControlsEnabled) return log("Handlebar $hex: ${event.name.lowercase()}$ignored — handlebar controls are off")
+        // Opt-out switch (More › Alerts): the mute gesture opens the phone's assistant; the cluster shows "listening" for a moment.
+        if (event == HardControlEvent.MUSIC_MUTE && !PhoneBridge.call.inCall && Alerts.enabled(app, AlertKind.ASSISTANT_ON_MUTE)) {
+            val sent = PhoneBridge.pressAssistantKey()
+            lastHandlebar = "assistant"; lastHandlebarAt = SystemClock.elapsedRealtime()
+            log("Handlebar $hex: assistant${if (sent) "" else " (not done)"}$ignored")
+            if (sent && characteristic(Tcu.VOICE_ASSIST) != null) {
+                val attempt = generation
+                write(Tcu.VOICE_ASSIST, VoiceAssistState.LISTENING.encode(), critical = false, maxTries = 2)
+                main.postDelayed({
+                    if (attempt == generation && phase == LinkPhase.READY) write(Tcu.VOICE_ASSIST, VoiceAssistState.NO_ACTION.encode(), critical = false, maxTries = 2)
+                }, 6_000)
+            }
+            return
+        }
         val done = PhoneBridge.handlebar(event)
         lastHandlebar = done; lastHandlebarAt = SystemClock.elapsedRealtime()
         log("Handlebar $hex: $done$ignored")

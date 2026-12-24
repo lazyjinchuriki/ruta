@@ -640,6 +640,25 @@ object PhoneBridge {
             .onFailure { log("Voice assistant unavailable: ${it.javaClass.simpleName}") }.isSuccess
     }
 
+    /**
+     * Opens the phone's assistant the way a headset does: a long press of the headset button, handed
+     * to Android's media-key dispatcher. Android itself then starts voice input (Gemini / Assistant),
+     * so it also works while Ruta is in the background, where [openVoiceAssistant] is dropped; the
+     * assistant talks and listens through the connected earbuds. Seen working on Android 17
+     * (OnePlus) with the screen on; a locked phone may ask to be unlocked first.
+     */
+    fun pressAssistantKey(): Boolean {
+        val ctx = app ?: return false
+        val audio = ctx.getSystemService(AudioManager::class.java) ?: return false
+        return runCatching {
+            val down = SystemClock.uptimeMillis()
+            val key = KeyEvent.KEYCODE_HEADSETHOOK
+            audio.dispatchMediaKeyEvent(KeyEvent(down, down, KeyEvent.ACTION_DOWN, key, 0))
+            audio.dispatchMediaKeyEvent(KeyEvent(down, down + 600, KeyEvent.ACTION_DOWN, key, 1, 0, -1, 0, KeyEvent.FLAG_LONG_PRESS))
+            audio.dispatchMediaKeyEvent(KeyEvent(down, down + 700, KeyEvent.ACTION_UP, key, 0))
+        }.onFailure { log("Assistant key not sent: ${it.javaClass.simpleName}") }.isSuccess
+    }
+
     /** Ruta has a visible activity, so Android lets it start one (see [openVoiceAssistant]). */
     private fun appVisible(): Boolean {
         val info = ActivityManager.RunningAppProcessInfo()
@@ -666,6 +685,7 @@ object PhoneBridge {
             HardControlEvent.VOICE_START -> {
                 val visible = appVisible()
                 "voice assistant" + when {
+                    pressAssistantKey() -> ""
                     !openVoiceAssistant() -> " (not done)"
                     !visible -> " (may be blocked by Android while Ruta is in the background)"
                     else -> ""

@@ -114,6 +114,8 @@ class MoreScreen(private val host: Host) : Screen {
         "Saves where you leave the scooter; Home shows it while you're away. Off forgets it")
     private val messageSwitch = alertSwitch(AlertKind.MESSAGE_SENDER, "Show who messaged", "On the scooter display", "chat",
         "Sender name on the scooter's music line when nothing is playing")
+    private val assistantSwitch = alertSwitch(AlertKind.ASSISTANT_ON_MUTE, "Assistant from the handlebar", "Mute gesture opens it", "headphones",
+        "The scooter's mute gesture opens the phone's assistant in your earbuds instead of muting")
     private val targetGroup = ButtonGroup(
         ctx, Alerts.TARGETS.map { GroupItem("$it %", description = "Notify at $it percent") },
         selected = Alerts.TARGETS.indexOf(Alerts.chargeTarget(ctx)).coerceAtLeast(0)
@@ -167,6 +169,7 @@ class MoreScreen(private val host: Host) : Screen {
         alerts.addView(stoppedAlert)
         alerts.addView(parkingSwitch)
         alerts.addView(messageSwitch)
+        alerts.addView(assistantSwitch)
         page.add(alerts, 0)
 
         addSection("Permissions")
@@ -508,9 +511,10 @@ class MoreScreen(private val host: Host) : Screen {
         val stopped = Alerts.enabled(ctx, AlertKind.CHARGE_STOPPED)
         val parking = Alerts.enabled(ctx, AlertKind.PARKING)
         val messages = Alerts.enabled(ctx, AlertKind.MESSAGE_SENDER)
+        val assistant = Alerts.enabled(ctx, AlertKind.ASSISTANT_ON_MUTE)
         val target = Alerts.chargeTarget(ctx)
         val demo = host.demoActive
-        val key = listOf(range, charge, stopped, parking, messages, target, alertAccess, notificationsBlocked, demo)
+        val key = listOf(range, charge, stopped, parking, messages, assistant, target, alertAccess, notificationsBlocked, demo)
         if (key == alertsKey) return
         alertsKey = key
         rangeAlert.checked = range
@@ -518,6 +522,7 @@ class MoreScreen(private val host: Host) : Screen {
         stoppedAlert.checked = stopped
         parkingSwitch.checked = parking
         messageSwitch.checked = messages
+        assistantSwitch.checked = assistant
         targetGroup.select(Alerts.TARGETS.indexOf(target).coerceAtLeast(0))
         // The target matters to both charge switches ("Notify at", "Before 80 %").
         Alerts.TARGETS.indices.forEach { targetGroup.setSegmentEnabled(it, charge || stopped) }
@@ -655,6 +660,7 @@ class MoreScreen(private val host: Host) : Screen {
         private val roadRow = ListItem(ctx, "Road-name test", null, "route") { roadNameSheet() }
         private val arrowRow = ListItem(ctx, "Arrow test", null, "turn_left") { arrowSheet() }
         private val popupRow = ListItem(ctx, "Popup test", null, "call") { popupSheet() }
+        private val assistantRow = ListItem(ctx, "Assistant test", null, "headphones") { host.testAssistant() }
         private var popupShown = false
         private var arrowShown = false
         // M2: moved here from the main list. Only the button acts (a stray row tap resets nothing).
@@ -713,7 +719,8 @@ class MoreScreen(private val host: Host) : Screen {
             val page = scaffold.page
             page.add(testsHeader, 0)
             arrowRow.tooltipText = "Shows each arrow code on the scooter display so you can note what it draws"
-            page.add(testsGroup.apply { addView(probeRow); addView(displayRow); addView(roadRow); addView(arrowRow); addView(popupRow) }, 0)
+            page.add(testsGroup.apply { addView(probeRow); addView(displayRow); addView(roadRow); addView(arrowRow); addView(popupRow); addView(assistantRow) }, 0)
+            assistantRow.tooltipText = "Opens the phone's assistant the way the handlebar gesture does"
             popupRow.tooltipText = "Test calls, song text, voice states and roundabout exits on the scooter display"
 
             unitsRow.tooltipText = "Detect the battery's reporting units again (if charge or temperature look wrong)"

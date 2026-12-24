@@ -24,7 +24,11 @@ import android.provider.Settings
  * The rider alerts and features with a switch in More › Alerts. [MESSAGE_SENDER] ("Show who
  * messaged", [MessageAlerter]) posts no notification: it writes the sender to the scooter display.
  */
-enum class AlertKind { RANGE, CHARGE_TARGET, CHARGE_STOPPED, PARKING, MESSAGE_SENDER }
+enum class AlertKind {
+    RANGE, CHARGE_TARGET, CHARGE_STOPPED, PARKING, MESSAGE_SENDER,
+    /** No alert either: the handlebar's mute gesture opens the phone's assistant instead of muting. */
+    ASSISTANT_ON_MUTE
+}
 
 /**
  * Whether alerts reach the notification shade: [ON]; [ASK] = the notification permission can be
@@ -108,7 +112,7 @@ object Alerts {
             AlertKind.RANGE -> ID_RANGE
             AlertKind.CHARGE_TARGET -> ID_CHARGE
             AlertKind.CHARGE_STOPPED -> ID_STOPPED
-            AlertKind.PARKING, AlertKind.MESSAGE_SENDER -> return
+            AlertKind.PARKING, AlertKind.MESSAGE_SENDER, AlertKind.ASSISTANT_ON_MUTE -> return
         }
         runCatching { manager(context)?.cancel(id) }
     }
@@ -195,6 +199,7 @@ object Alerts {
         AlertKind.CHARGE_STOPPED -> "alert_charge_stopped"
         AlertKind.PARKING -> "alert_parking"
         AlertKind.MESSAGE_SENDER -> "alert_message_sender"
+        AlertKind.ASSISTANT_ON_MUTE -> "assistant_on_mute"
     }
 
     private fun label(kind: AlertKind): String = when (kind) {
@@ -203,6 +208,7 @@ object Alerts {
         AlertKind.CHARGE_STOPPED -> "charging stopped"
         AlertKind.PARKING -> "remember where I park"
         AlertKind.MESSAGE_SENDER -> "show who messaged"
+        AlertKind.ASSISTANT_ON_MUTE -> "assistant on mute"
     }
 
     private fun snap(percent: Int): Int = TARGETS.minByOrNull { kotlin.math.abs(it - percent) } ?: DEFAULT_TARGET
