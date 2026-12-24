@@ -51,3 +51,10 @@ Google LLC.
 Not affiliated with, endorsed by or supported by TVS Motor Company Ltd.
 "TVS", "iQube", "TVS Connect" and "SmartXonnect" are trademarks of their
 respective owners, used only to describe compatibility.
+
+JMdict and KANJIDIC2 (kanji reading table, res/raw/jdict.txt)
+  Copyright Electronic Dictionary Research and Development Group
+  Licensed under the Creative Commons Attribution-ShareAlike 4.0 licence
+  https://www.edrdg.org/edrdg/licence.html
+  Reduced by tools/build_jdict.py to one kana reading per written form
+  (JMdict) and one on and one kun reading per kanji (KANJIDIC2).

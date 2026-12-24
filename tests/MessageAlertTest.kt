@@ -35,8 +35,9 @@ private fun names() {
     eq(sender("Family: Alex", null, group = true), "Family Alex", "group without a conversation title")
     eq(sender("Alex", "Family", group = false), "Alex", "1:1 ignores the conversation title")
     // Never a phone number, a summary or nothing.
-    for (title in listOf("+91 98765 43210", "98765 43210", "~ +44 7700 900123", "3 new messages", "5 messages from 2 chats", "New message", "WhatsApp", "", "   ", null, "राम"))
+    for (title in listOf("+91 98765 43210", "98765 43210", "~ +44 7700 900123", "3 new messages", "5 messages from 2 chats", "New message", "WhatsApp", "", "   ", null, "Мир"))
         eq(sender(title), MessageAlerts.NO_NAME, "no name for '$title'")
+    eq(sender("राम"), "Ram", "a name in another script is romanised")
     eq(sender("+91 98765 43210", "+91 98765 43210", group = true), MessageAlerts.NO_NAME, "number as a group title")
     eq(sender("Office 2"), "Office 2", "a short number inside a name is fine")
 }

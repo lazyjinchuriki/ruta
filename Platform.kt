@@ -91,13 +91,16 @@ private class MainLooperDispatcher(
 }
 
 /**
- * Android's ICU as [Translit.fallback]: scripts without a built-in table (Tamil, Telugu, Bengali,
- * Cyrillic, Hangul, Chinese, ...) become ASCII letters on the scooter display instead of '?'.
+ * Platform side of [Translit]: Android's ICU as [Translit.fallback], so scripts without a built-in
+ * table (Tamil, Telugu, Bengali, Cyrillic, Hangul, ...) become ASCII letters on the scooter display,
+ * and the kanji reading table (res/raw/jdict.txt) as [Translit.japanese], read once on a
+ * background thread (a few MB; kanji is dropped from display text until it is there).
  */
 object IcuTranslit {
-    fun install() {
-        if (Translit.fallback != null) return
-        Translit.fallback = try {
+    @Volatile private var loading = false
+
+    fun install(context: android.content.Context) {
+        if (Translit.fallback == null) Translit.fallback = try {
             val icu = android.icu.text.Transliterator.getInstance("Any-Latin; Latin-ASCII")
             val convert: (String) -> String = { text -> synchronized(icu) { icu.transliterate(text) } }
             convert
@@ -105,5 +108,23 @@ object IcuTranslit {
             DiagLog.append("Transliterator unavailable: ${e.javaClass.simpleName}")
             null
         }
+        if (Translit.japanese != null || loading) return
+        loading = true
+        val app = context.applicationContext
+        Thread({
+            try {
+                val id = app.resources.getIdentifier("jdict", "raw", app.packageName)
+                if (id != 0) {
+                    val table = app.resources.openRawResource(id).use { it.readBytes() }.toString(Charsets.UTF_8)
+                    Translit.japanese = JapaneseDict(table)
+                }
+            } catch (e: Exception) {
+                DiagLog.append("Kanji table not loaded: ${e.javaClass.simpleName}")
+            } catch (e: OutOfMemoryError) {
+                DiagLog.append("Kanji table not loaded: out of memory")
+            } finally {
+                loading = false
+            }
+        }, "ruta-jdict").start()
     }
 }

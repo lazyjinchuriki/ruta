@@ -8,31 +8,41 @@ import java.text.Normalizer
  *  - Japanese kana → Hepburn romaji without macrons ("よるにかける" → "Yorunikakeru", "ラーメン" →
  *    "Ramen"). Kana runs have no word breaks, so a run becomes one capitalised word.
  *  - Devanagari (Hindi, Marathi, …) → the plain spelling song titles use ("तेरा" → "Tera", "दिल" → "Dil"): no diacritics, with the usual dropping of the unwritten final/medial "a".
+ *  - Kanji through [japanese] once the platform has loaded its table ("夜に駆ける" → "Yoru Ni
+ *    Kakeru"); every kanji is read as Japanese. Without the table kanji is left alone, and
+ *    [IcbtText] drops it.
  * Everything else non-ASCII (Tamil, Bengali, Cyrillic, Hangul, …) goes to [fallback] when the
- * platform sets one (Android: ICU "Any-Latin; Latin-ASCII", see Platform.kt). Kanji has no reading
- * without a dictionary: next to kana it is left alone (and reaches the display as '?'); text with
- * kanji but no kana is treated as Chinese and goes to [fallback] too.
+ * platform sets one (Android: ICU "Any-Latin; Latin-ASCII", see Platform.kt).
  * Pure Kotlin. ASCII-only input is returned unchanged.
  */
 object Translit {
     /** Platform transliterator for scripts not built in; null on the host (those letters stay as they are). */
     @Volatile var fallback: ((String) -> String)? = null
+    /** Kanji readings ([JapaneseDict]); null until the platform has loaded the table (kanji then stays as it is). */
+    @Volatile var japanese: JapaneseDict? = null
 
     fun toLatin(text: String): String {
         if (text.all { it.code < 0x80 }) return text
         // NFKC: half-width katakana and full-width Latin become their normal forms.
         val input = Normalizer.normalize(text, Normalizer.Form.NFKC)
-        val hasKana = input.any(::isKana)
+        val dictionary = japanese
         val out = StringBuilder(input.length + 8)
         var i = 0
         while (i < input.length) {
             val c = input[i]
             val end: Int
             when {
-                isKana(c) -> { end = runEnd(input, i, ::isKana); out.append(kana(input.substring(i, end))) }
+                dictionary != null && isJapanese(c) -> {
+                    end = runEnd(input, i, ::isJapanese)
+                    // A word after Latin text or another script starts apart from it ("YOASOBI夜" → "YOASOBI Yoru").
+                    if (out.isNotEmpty() && out.last().isLetterOrDigit()) out.append(' ')
+                    out.append(dictionary.romanize(input.substring(i, end)))
+                    if (end < input.length && input[end].isLetterOrDigit()) out.append(' ')
+                }
+                isKana(c) -> { end = runEnd(input, i, ::isKana); out.append(kanaRomaji(input.substring(i, end)).replaceFirstChar { it.uppercaseChar() }) }
                 isDevanagari(c) -> { end = runEnd(input, i, ::isDevanagari); out.append(devanagari(input.substring(i, end))) }
-                isOther(input, i, hasKana) -> {
-                    end = otherEnd(input, i, hasKana)
+                isOther(input, i) -> {
+                    end = otherEnd(input, i)
                     val run = input.substring(i, end)
                     out.append(fallback?.let { runCatching { it(run) }.getOrNull() } ?: run)
                 }
@@ -53,20 +63,22 @@ object Translit {
 
     private fun isHan(cp: Int) = Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN
 
-    /** A non-ASCII letter that is neither kana nor Devanagari, nor kanji beside kana. */
-    private fun isOther(text: String, index: Int, hasKana: Boolean): Boolean {
+    /** A non-ASCII letter that is neither kana, Devanagari nor kanji. */
+    private fun isOther(text: String, index: Int): Boolean {
         val cp = text.codePointAt(index)
         if (cp < 0x80 || isKana(text[index]) || isDevanagari(text[index])) return false
         if (!Character.isLetter(cp) && Character.getType(cp) != Character.NON_SPACING_MARK.toInt() &&
             Character.getType(cp) != Character.COMBINING_SPACING_MARK.toInt()) return false
-        return !(hasKana && isHan(cp))
+        return !isHan(cp)
     }
 
-    private fun otherEnd(text: String, from: Int, hasKana: Boolean): Int {
+    private fun otherEnd(text: String, from: Int): Int {
         var end = from
-        while (end < text.length && isOther(text, end, hasKana)) end += Character.charCount(text.codePointAt(end))
+        while (end < text.length && isOther(text, end)) end += Character.charCount(text.codePointAt(end))
         return end
     }
+
+    private fun isJapanese(c: Char) = isKana(c) || JapaneseDict.isKanji(c) || c == JapaneseDict.ITERATION
 
     // ------------------------------------------------------------------ kana
 
@@ -92,7 +104,8 @@ object Translit {
         else -> c
     }
 
-    private fun kana(run: String): String {
+    /** Hepburn romaji of a kana run, lower case, no macrons. */
+    fun kanaRomaji(run: String): String {
         val out = StringBuilder(run.length * 2)
         var double = false
         for (raw in run) {
@@ -123,7 +136,7 @@ object Translit {
             }
             out.append(piece)
         }
-        return out.toString().replaceFirstChar { it.uppercaseChar() }
+        return out.toString()
     }
 
     // ------------------------------------------------------------------ Devanagari

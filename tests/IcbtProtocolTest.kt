@@ -69,7 +69,7 @@ private fun callerInfo() {
     expect(CallerInfo("Mom 😀!").encode(), ascii("Mom __", 14), "emoji is one code point")
     // Other scripts are romanised (Translit); without a platform transliterator the rest become '?'.
     expect(CallerInfo("राम").encode(), ascii("Ram", 14), "devanagari")
-    expect(CallerInfo("Мир").encode(), ascii("???", 14), "no built-in table")
+    expect(CallerInfo("Мир").encode(), ascii("", 14), "no reading: dropped")
     // Improvements: accents fold, any whitespace becomes a space.
     expect(CallerInfo("José Müller").encode(), ascii("Jose Muller", 14), "accents")
     expect(CallerInfo("Jose\u0301").encode(), ascii("Jose", 14), "decomposed accent")

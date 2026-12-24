@@ -19,7 +19,7 @@ import java.util.Locale
  *     → "Vidyananda"): the TFT adds its own "…", which reads better than a word cut here. Only a
  *     word longer than the 14-byte field is cut.
  * The result never holds a word cut mid-way except in that last case, contains only ASCII letters,
- * digits, '?', '+' and single spaces, and is at most [FIELD_BYTES] long. Pure Kotlin (host tests).
+ * digits, '+' and single spaces, and is at most [FIELD_BYTES] long. Pure Kotlin (host tests).
  * [thenHint] replaces the road with "Then left" / "Then keep L" / … when Maps announces a second
  * maneuver right after the current one, within the same budget.
  */

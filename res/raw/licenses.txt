@@ -22,6 +22,10 @@ kotlinx.coroutines (kotlinx-coroutines-core)
   Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
   Apache License 2.0 - https://github.com/Kotlin/kotlinx.coroutines
 
+JMdict and KANJIDIC2 (kanji readings for the scooter display)
+  Copyright Electronic Dictionary Research and Development Group
+  Creative Commons Attribution-ShareAlike 4.0 - https://www.edrdg.org/edrdg/licence.html
+
 NOTICE (Kotlin, per section 4(d) of the Apache License 2.0):
   Kotlin Compiler
   Copyright 2010-2024 JetBrains s.r.o and respective authors and developers

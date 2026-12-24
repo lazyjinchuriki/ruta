@@ -27,9 +27,8 @@ private fun kana() {
     eq(Translit.toLatin("ウィンク"), "Winku", "wi")
     eq(Translit.toLatin("ｱｲﾄﾞﾙ"), "Aidoru", "half-width katakana")
     eq(Translit.toLatin("アイドル - YOASOBI"), "Aidoru - YOASOBI", "mixed with ASCII")
-    // Kanji has no reading without a dictionary: it stays, and the display field shows '?'.
-    eq(Translit.toLatin("夜に駆ける"), "夜Ni駆Keru", "kanji left alone")
-    eq(IcbtText.sanitize("夜に駆ける", ""), "?Ni?Keru", "kanji reaches the display as ?")
+    // Kanji needs the reading table (JapaneseTest); without it the kanji stays here and the display field drops it.
+    eq(Translit.toLatin("夜に駆ける"), "夜Ni駆Keru", "kanji left alone without the table")
 }
 
 private fun devanagari() {
@@ -55,8 +54,6 @@ private fun otherScripts() {
     Translit.fallback = { "<$it>" }
     try {
         eq(Translit.toLatin("Мир 2"), "<Мир> 2", "other scripts go to the platform, by run")
-        eq(Translit.toLatin("紅蓮華"), "<紅蓮華>", "kanji without kana is sent too")
-        eq(Translit.toLatin("夜に"), "夜Ni", "kanji beside kana is not")
         eq(Translit.toLatin("दिल よる"), "Dil Yoru", "built-in scripts never reach it")
         Translit.fallback = { error("boom") }
         eq(Translit.toLatin("Мир"), "Мир", "a failing transliterator changes nothing")

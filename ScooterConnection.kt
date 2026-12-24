@@ -178,7 +178,7 @@ class ScooterConnection(
     /** After a final 0x0304/0x0305 failure music pauses briefly instead of retrying every second. */
     private var musicRetryAt = 0L
 
-    init { NavBridge.attach(app); IcuTranslit.install() }
+    init { NavBridge.attach(app); IcuTranslit.install(app) }
 
     fun permissions(): Array<String> = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyArray()
 

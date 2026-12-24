@@ -255,7 +255,7 @@ private fun bit(value: Boolean) = if (value) 1 else 0
  * Text fields of the cluster frames (0x0302 caller, 0x0303 road, 0x0305 music): US-ASCII,
  * truncated to the field and zero-padded (no terminator). ASCII letters, digits, whitespace and
  * '+' are kept; anything else is replaced (caller and road: "_") or removed (music: ""), and other
- * non-ASCII letters and digits become '?'. This works per code point with explicit classes, so
+ * non-ASCII letters and digits are romanised (Translit) or, without a reading, dropped. This works per code point with explicit classes, so
  * the JVM tests see the phone's bytes. Accented Latin letters fold to their base letter (é → e,
  * not '?'), and any whitespace (tab, newline, no-break space) becomes a plain space.
  */
@@ -276,7 +276,7 @@ object IcbtText {
             when {
                 cp in '0'.code..'9'.code || cp in 'A'.code..'Z'.code || cp in 'a'.code..'z'.code || cp == '+'.code -> out.append(cp.toChar())
                 cp == ' '.code || cp in 0x09..0x0D || (cp >= 128 && Character.isSpaceChar(cp)) -> out.append(' ')
-                cp >= 128 && (Character.isAlphabetic(cp) || Character.isDigit(cp)) -> out.append('?')
+                cp >= 128 && (Character.isAlphabetic(cp) || Character.isDigit(cp)) -> {} // No reading: nothing, not '?'.
                 else -> out.append(replacement)
             }
         }
