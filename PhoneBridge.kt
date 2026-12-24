@@ -649,6 +649,13 @@ object PhoneBridge {
      */
     fun pressAssistantKey(): Boolean {
         val ctx = app ?: return false
+        // The voice-command intent opens the assistant already listening (seen on Android 17 / Gemini),
+        // while the headset key only opens it. Android starts it for an app that is visible or that
+        // the rider allowed to "display over other apps"; otherwise the key is the fallback.
+        if (appVisible() || canStartFromBackground()) {
+            val started = runCatching { ctx.startActivity(Intent(Intent.ACTION_VOICE_COMMAND).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+            if (started) return true
+        }
         val audio = ctx.getSystemService(AudioManager::class.java) ?: return false
         return runCatching {
             val down = SystemClock.uptimeMillis()
@@ -658,6 +665,9 @@ object PhoneBridge {
             audio.dispatchMediaKeyEvent(KeyEvent(down, down + 700, KeyEvent.ACTION_UP, key, 0))
         }.onFailure { log("Assistant key not sent: ${it.javaClass.simpleName}") }.isSuccess
     }
+
+    /** The rider granted "Display over other apps": Android then lets Ruta start the assistant from the background. */
+    fun canStartFromBackground(): Boolean = app?.let { runCatching { Settings.canDrawOverlays(it) }.getOrDefault(false) } ?: false
 
     /** Ruta has a visible activity, so Android lets it start one (see [openVoiceAssistant]). */
     private fun appVisible(): Boolean {
