@@ -748,13 +748,22 @@ class ScooterConnection(
             }
         }
         val alert = if (lab != null) lab.song ?: MusicMeta.CLEAR else messageAlerter.meta
-        val meta = alert ?: media?.let { MusicMeta.of(it.title, it.artist, it.album, tidy = true, wrap = true) } ?: MusicMeta.CLEAR
+        val base = alert ?: media?.let { MusicMeta.of(it.title, it.artist, it.album, tidy = true) } ?: MusicMeta.CLEAR
+        // Lines longer than the display shows scroll (songs and message alerts; the popup test stays still).
+        val baseChanged = base != marqueeBase
+        if (baseChanged) { marqueeBase = base; marqueeStartedAt = now }
+        val scrolling = lab == null && (MusicText.scrolls(base.title) || MusicText.scrolls(base.artist))
+        val meta = if (scrolling) MusicText.scrolled(base, now - marqueeStartedAt) else base
+        if (scrolling && hasMeta && !marqueeScheduled) {
+            marqueeScheduled = true
+            main.postDelayed({ marqueeScheduled = false; pushMusic() }, MusicText.STEP_MS / 2)
+        }
         val metaBytes = meta.encode()
         if (hasMeta && lastMeta?.contentEquals(metaBytes) != true) {
             write(Tcu.MUSIC_META, metaBytes, critical = false, maxTries = 2, replaceable = true)
             lastMeta = metaBytes
             // Never the sender's name in the log: onMessage already logged "Message alert shown (App)".
-            if (alert == null) log(if (meta == MusicMeta.CLEAR) "Display song cleared" else "Display song: \"${IcbtText.sanitize(meta.title, "")}\" · ${IcbtText.sanitize(meta.artist, "")}")
+            if (alert == null && baseChanged) log(if (base == MusicMeta.CLEAR) "Display song cleared" else "Display song: \"${IcbtText.sanitize(base.title, "")}\" · ${IcbtText.sanitize(base.artist, "")}${if (scrolling) " (scrolling)" else ""}")
         }
     }
 
@@ -796,6 +805,7 @@ class ScooterConnection(
         lastMeta = MusicMeta.CLEAR.encode(); musicRetryAt = 0
         messageAlerter.reset()
         labRunning = false; labIndex = -1; labNavShown = false
+        marqueeBase = null; roadScrollText = null
     }
 
     /**
@@ -826,8 +836,31 @@ class ScooterConnection(
         log("Handlebar $hex: $done$ignored")
     }
 
+    private var roadScrollText: String? = null
+    private var roadScrollStartedAt = 0L
+    private var roadScrollScheduled = false
+
+    /**
+     * [frame] with its road as a scrolling window when the whole road name is longer than the display
+     * shows ([MusicText.marquee]); hints ("Exit 2", "Then left") and names that fit are sent as they are.
+     */
+    private fun scrollRoad(frame: NavFrame, uptime: Long): NavFrame {
+        val cue = NavBridge.cue ?: return frame
+        val text = if (cue.roundaboutExit != null || cue.thenTurn != null) frame.road else RoadNames.whole(cue.road)
+        if (text != roadScrollText) { roadScrollText = text; roadScrollStartedAt = uptime }
+        if (!MusicText.scrolls(text)) return if (text.isEmpty()) frame else frame.copy(road = text)
+        if (!roadScrollScheduled) {
+            roadScrollScheduled = true
+            main.postDelayed({ roadScrollScheduled = false; pushNavigation() }, MusicText.STEP_MS / 2)
+        }
+        return frame.copy(road = MusicText.marquee(text, uptime - roadScrollStartedAt))
+    }
+
     // --- Popup test (ClusterLab): scripted call, song, voice and turn-by-turn frames ---
 
+    private var marqueeBase: MusicMeta? = null
+    private var marqueeStartedAt = 0L
+    private var marqueeScheduled = false
     private var labStartedAt = 0L
     private var labRunning = false
     private var labIndex = -1
@@ -958,14 +991,16 @@ class ScooterConnection(
         if (labFrame == null && labNavShown) { labNavShown = false; if (NavBridge.cue == null) NavBridge.exitPending = true }
         if (labFrame != null) labNavShown = true
         if (test == null && labFrame == null && (NavBridge.exitPending || !navigationEnabled)) { stopNavigation(); return }
-        val frame = labFrame ?: (if (test != null) testFrame(test, now, uptime) else NavBridge.frame(now)) ?: return
+        val still = labFrame ?: (if (test != null) testFrame(test, now, uptime) else NavBridge.frame(now)) ?: return
+        // A road name longer than the display shows scrolls (Maps routes only; test frames stay still).
+        val frame = if (labFrame == null && test == null) scrollRoad(still, uptime) else still
         if (frame == lastNavFrame && uptime - lastNavSentAt < 900) return
         val bytes = frame.encode()
         if (!navigationSending) { log("Turn-by-turn started"); navigationAckedAt = 0; navigationError = null }
         write(Tcu.NAV_INFO, bytes, critical = false, maxTries = 2, replaceable = true, priority = true)
         navigationSending = true; lastNavFrame = frame; lastNavSentAt = uptime
         // One line per Maps update, maneuver or test step; countdown ticks are not logged.
-        val logKey = listOf(test, if (test == null) NavBridge.revision else null, frame.active, frame.turn, frame.roadText)
+        val logKey = listOf(test, if (test == null) NavBridge.revision else null, frame.active, frame.turn, still.roadText)
         if (logKey != lastNavLogKey) {
             lastNavLogKey = logKey
             log("TBT: ${bytes.hex()} · ${distanceText(frame.distanceMeters)} · '${frame.roadText}'")

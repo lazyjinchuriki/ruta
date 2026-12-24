@@ -128,15 +128,15 @@ private fun thenHints() {
     val cases = listOf(
         Case("Turn left onto MG Rd, then turn right", null, NavTurn.LEFT, "MG Rd", NavTurn.RIGHT, "Then R"),
         Case("120 m · Turn left onto Swami Vidyananda Ln then turn right onto 5th Cross", null, NavTurn.LEFT, "Swami Vidyananda Ln", NavTurn.RIGHT, "Then R"),
-        Case("80 m · Turn right onto Ganesh Nagar Rd, then turn left", null, NavTurn.RIGHT, "Ganesh Nagar Rd", NavTurn.LEFT, "Then left"),
-        Case("Keep right at the fork, then keep left", null, NavTurn.KEEP_RIGHT, "", NavTurn.KEEP_LEFT, "Then kp L"),
-        Case("Turn right onto Old Harbor Hwy, then keep right to stay on Old Harbor Hwy", null, NavTurn.RIGHT, "Old Harbor Hwy", NavTurn.KEEP_RIGHT, "Then kp R"),
+        Case("80 m · Turn right onto Ganesh Nagar Rd, then turn left", null, NavTurn.RIGHT, "Ganesh Nagar Rd", NavTurn.LEFT, "Then L"),
+        Case("Keep right at the fork, then keep left", null, NavTurn.KEEP_RIGHT, "", NavTurn.KEEP_LEFT, "Then kpL"),
+        Case("Turn right onto Old Harbor Hwy, then keep right to stay on Old Harbor Hwy", null, NavTurn.RIGHT, "Old Harbor Hwy", NavTurn.KEEP_RIGHT, "Then kpR"),
         Case("Turn left, then make a U-turn", null, NavTurn.LEFT, "", NavTurn.U_TURN_RIGHT, "Then U"),
         Case("Turn left onto Lake View Rd and then make a U\u2011turn", null, NavTurn.LEFT, "Lake View Rd", NavTurn.U_TURN_RIGHT, "Then U"),
-        Case("Turn right onto Church St, then at the roundabout, take the 2nd exit onto MG Rd", null, NavTurn.RIGHT, "Church St", NavTurn.ROUNDABOUT_LEFT, "Then rdbt"),
-        Case("Slight left onto NH 48, then take the exit toward Airport", null, NavTurn.SLIGHT_LEFT, "NH 48", NavTurn.RAMP_LEFT, "Then exit"),
+        Case("Turn right onto Church St, then at the roundabout, take the 2nd exit onto MG Rd", null, NavTurn.RIGHT, "Church St", NavTurn.ROUNDABOUT_LEFT, "Then rbt"),
+        Case("Slight left onto NH 48, then take the exit toward Airport", null, NavTurn.SLIGHT_LEFT, "NH 48", NavTurn.RAMP_LEFT, "Then ext"),
         Case("Turn left onto Ring Rd, then slight right", null, NavTurn.LEFT, "Ring Rd", NavTurn.SLIGHT_RIGHT, "Then R"),
-        Case("Turn left onto MG Rd; then turn sharp left onto Park St", null, NavTurn.LEFT, "MG Rd", NavTurn.SHARP_LEFT, "Then left"),
+        Case("Turn left onto MG Rd; then turn sharp left onto Park St", null, NavTurn.LEFT, "MG Rd", NavTurn.SHARP_LEFT, "Then L"),
         // Maps' separate text line under a "distance · instruction" title.
         Case("200 m · Turn left onto MG Rd", "Then turn right", NavTurn.LEFT, "MG Rd", NavTurn.RIGHT, "Then R"),
         // "then" inside a road name, or followed by no maneuver: never a hint, the road stays.
@@ -147,7 +147,7 @@ private fun thenHints() {
         // A clause without a hint (continue, arrival) is still cut from the road and the turn.
         Case("Turn right onto Church St, then continue on MG Rd", null, NavTurn.RIGHT, "Church St", null, "Church St"),
         Case("Turn left onto Riverside Rd, then your destination will be on the right", null, NavTurn.LEFT, "Riverside Rd", null, "Riverside"),
-        Case("Continue on NH 48 for 3 km, then turn left", null, NavTurn.STRAIGHT, "NH 48", NavTurn.LEFT, "Then left"),
+        Case("Continue on NH 48 for 3 km, then turn left", null, NavTurn.STRAIGHT, "NH 48", NavTurn.LEFT, "Then L"),
         // "then" followed by other wording: no hint, but the clause never leaks into the road.
         Case("120 m · Turn left onto MG Rd then immediately turn right", null, NavTurn.LEFT, "MG Rd", null, "MG Rd"),
         Case("120 m · Turn right onto Church St then follow signs for Airport", null, NavTurn.RIGHT, "Church St", null, "Church St"),
@@ -381,7 +381,7 @@ private fun roundaboutExits() {
     cue("Enter the roundabout").let { eq(it.roundaboutExit to it.tftRoad, null to "", "no exit named") }
     cue("At the roundabout, continue straight onto MG Rd").let { eq(it.roundaboutExit to it.tftRoad, null to "MG Rd", "road kept without an exit") }
     // The exit of a later maneuver is not this one's; slip-road numbers are not roundabout exits.
-    cue("Turn right onto Church St, then at the roundabout, take the 2nd exit").let { eq(it.roundaboutExit to it.tftRoad, null to "Then rdbt", "then clause") }
+    cue("Turn right onto Church St, then at the roundabout, take the 2nd exit").let { eq(it.roundaboutExit to it.tftRoad, null to "Then rbt", "then clause") }
     cue("Take exit 12 toward Airport").let { eq(it.roundaboutExit, null, "slip road") }
     eq(MapsNavigationParser.roundaboutExit("take the 12th exit"), null, "implausible number")
 }

@@ -11,6 +11,7 @@ fun main() {
     clean()
     lines()
     meta()
+    marquee()
     println("MusicTextTest: all checks passed")
 }
 
@@ -97,4 +98,27 @@ private fun meta() {
     eq(MusicMeta.of("Bohemian Rhapsody (Official Video)", "Queen", null, tidy = true, wrap = true), MusicMeta("Bohemian", "Rhapsody"), "tidy and wrap")
     eq(MusicMeta.of("T", null, "Album", tidy = true, wrap = true), MusicMeta("T", "Album"), "album fallback")
     check(MusicMeta.of("दिल", "अरिजीत", null).encode().contentEquals(MusicMeta("Dil", "Arijit").encode())) { "romanised in the frame" }
+}
+
+private fun marquee() {
+    val hold = MusicText.HOLD_MS; val step = MusicText.STEP_MS
+    eq(MusicText.VISIBLE, 8, "window")
+    eq(MusicText.marquee("RADWIMPS", 99_999), "RADWIMPS", "text that fits never moves")
+    check(!MusicText.scrolls("RADWIMPS") && !MusicText.scrolls("12345678") && MusicText.scrolls("123456789"))
+    val title = "Seputenbasan" // 12 characters, 8 shown
+    eq(MusicText.marquee(title, 0), "Seputenb", "starts at the beginning")
+    eq(MusicText.marquee(title, hold - 1), "Seputenb", "rests first")
+    eq(MusicText.marquee(title, hold), "eputenba", "then moves one character")
+    eq(MusicText.marquee(title, hold + step), "putenbas", "per step")
+    eq(MusicText.marquee(title, hold + 4 * step), "enbasan ", "the end runs into the gap")
+    eq(MusicText.marquee(title, hold + 9 * step), "an   Sep", "and the start follows it")
+    val cycle = hold + (title.length + 3) * step
+    eq(MusicText.marquee(title, cycle), "Seputenb", "starts over")
+    eq(MusicText.marquee(title, hold + 14 * step), "Seputenb", "wraps onto the start as the rest begins")
+    for (t in 0..(2 * cycle) step 50) check(MusicText.marquee(title, t).length == MusicText.VISIBLE) { "window size at $t" }
+    eq(MusicText.marquee("Don't Stop Me Now", 0), "Dont Sto", "scrolls what the display receives")
+    val song = MusicMeta("Seputenbasan", "RADWIMPS")
+    eq(MusicText.scrolled(song, hold), MusicMeta("eputenba", "RADWIMPS"), "only the long line moves")
+    eq(MusicText.scrolled(MusicMeta("Short", "RADWIMPS"), hold), MusicMeta("Short", "RADWIMPS"), "nothing to scroll")
+    eq(RoadNames.whole("Swami Vidyananda Road"), "Swami Vidyananda Rd", "whole road name for scrolling")
 }

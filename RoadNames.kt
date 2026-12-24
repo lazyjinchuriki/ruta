@@ -24,8 +24,14 @@ import java.util.Locale
  * maneuver right after the current one, within the same budget.
  */
 object RoadNames {
-    /** Characters the TFT shows before its "…" (≈ 8–9 seen on the VX2; confirm with the road-name width test). */
+    /**
+     * Budget of [fit], the short form of a road name. The VX2 Plus shows 8 characters whole (road-name
+     * width test: "123456789" came out as "12345678..."), so the cluster now gets the whole name as a
+     * scrolling window instead ([whole], ScooterConnection); [fit] stays for the app's own preview.
+     */
     const val TFT_CHARS = 9
+    /** Characters the TFT shows whole: the budget of the "Then ..." hints, which do not scroll. */
+    const val HINT_CHARS = 8
     /** Size of the 0x0303 road field (NavFrame.roadBytes). */
     const val FIELD_BYTES = 14
 
@@ -59,28 +65,34 @@ object RoadNames {
 
     /**
      * "Then …" hint for the road field when a second maneuver follows right after the current one
-     * (MapsCue.thenTurn): the longest wording that fits [budget] (same TFT budget as [fit]), else the
+     * (MapsCue.thenTurn): the longest wording that fits [budget] ([HINT_CHARS]: what the TFT shows whole), else the
      * shortest. ASCII letters and spaces only ('-' would reach the TFT as '_'). Null for a [turn]
      * without a hint (straight, destination, merge, ferry): the cue then keeps its road name.
      */
-    fun thenHint(turn: Int, budget: Int = TFT_CHARS): String? {
+    fun thenHint(turn: Int, budget: Int = HINT_CHARS): String? {
         val forms = THEN_HINTS[turn] ?: return null
         val limit = budget.coerceIn(1, FIELD_BYTES)
         return forms.firstOrNull { it.length <= limit } ?: forms.last()
     }
 
+    /**
+     * The whole name as the road field can carry it, for scrolling: ASCII words, abbreviated like
+     * [fit] ("Swami Vidyananda Road" → "Swami Vidyananda Rd"), nothing dropped.
+     */
+    fun whole(name: String): String = joined(shorten(tokens(name)))
+
     /** Road-field text for a roundabout exit: "Exit 2". Fits every budget the TFT has shown. */
     fun exitHint(exit: Int): String = "Exit $exit"
 
-    /** Wordings per NavTurn code, longest first; the last one fits the 9-character default budget. */
+    /** Wordings per NavTurn code, longest first; the last one fits the 8-character default budget. */
     private val THEN_HINTS: Map<Int, List<String>> = run {
-        val left = listOf("Then left")
+        val left = listOf("Then left", "Then L")
         val right = listOf("Then right", "Then R")
         val uTurn = listOf("Then U turn", "Then Uturn", "Then U")
-        val keepLeft = listOf("Then keep left", "Then keep L", "Then kp L")
-        val keepRight = listOf("Then keep right", "Then keep R", "Then kp R")
-        val roundabout = listOf("Then rndabout", "Then rdbt")
-        val exit = listOf("Then exit")
+        val keepLeft = listOf("Then keep left", "Then keep L", "Then kp L", "Then kpL")
+        val keepRight = listOf("Then keep right", "Then keep R", "Then kp R", "Then kpR")
+        val roundabout = listOf("Then rndabout", "Then rdbt", "Then rbt")
+        val exit = listOf("Then exit", "Then ext")
         mapOf(
             NavTurn.LEFT to left, NavTurn.SLIGHT_LEFT to left, NavTurn.SHARP_LEFT to left,
             NavTurn.RIGHT to right, NavTurn.SLIGHT_RIGHT to right, NavTurn.SHARP_RIGHT to right,

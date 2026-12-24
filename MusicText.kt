@@ -6,7 +6,8 @@ package dev.codesurgen.ruta
  *  - [clean] drops what is not the song's name: "(Official Video)", "[Lyrics]", "(feat. X)",
  *    "| Movie | Singer" tails, a file extension, "- Topic" on artist names;
  *  - non-Latin scripts become letters instead of '?' ([Translit], applied by [IcbtText]);
- *  - [lines] continues a title that is still too long on the second line, in place of the artist.
+ *  - [marquee] scrolls a line that is longer than the display shows (titles, artists, message alerts);
+ *  - [lines] can instead continue a long title on the second line, in place of the artist.
  * Pure Kotlin (host tests).
  */
 object MusicText {
@@ -57,6 +58,39 @@ object MusicText {
         val cut = if (space > 0) space else width
         return name.substring(0, cut).trim() to name.substring(cut).trim()
     }
+
+    /**
+     * Characters of a text line the VX2 Plus shows whole. One more and it cuts the text to this many
+     * plus its own "…" (seen: "Seputenb…" on the music line, "12345678…" for a 9-digit road name).
+     */
+    const val VISIBLE = 8
+    /** Scrolling: the start of the text rests for [HOLD_MS], then the window moves one character every [STEP_MS]. */
+    const val HOLD_MS = 1_600L
+    const val STEP_MS = 400L
+    private const val GAP = "   "
+
+    /** True when [text], as displayed, is longer than the line shows. */
+    fun scrolls(text: String, visible: Int = VISIBLE): Boolean = displayed(text).length > visible
+
+    /**
+     * The [visible]-character window of [text] to show [elapsedMs] after it first appeared: text that
+     * fits is returned whole; longer text rests at its start, then runs through like a ticker and
+     * starts over after a short gap. Never longer than [visible], so the display adds no "…".
+     */
+    fun marquee(text: String, elapsedMs: Long, visible: Int = VISIBLE): String {
+        val shown = displayed(text)
+        if (shown.length <= visible) return shown
+        val loop = shown + GAP
+        val cycle = HOLD_MS + loop.length * STEP_MS
+        val into = (elapsedMs.coerceAtLeast(0) % cycle) - HOLD_MS
+        val offset = if (into < 0) 0 else ((into / STEP_MS).toInt() + 1) % loop.length
+        return (loop + loop).substring(offset, offset + visible)
+    }
+
+    /** Both lines of [meta] at [elapsedMs] ([marquee]); each scrolls on its own when it is too long. */
+    fun scrolled(meta: MusicMeta, elapsedMs: Long): MusicMeta =
+        if (!scrolls(meta.title) && !scrolls(meta.artist)) meta
+        else MusicMeta(marquee(meta.title, elapsedMs), marquee(meta.artist, elapsedMs))
 
     /** What the cluster receives for [text]: ASCII, symbols removed, single spaces. */
     private fun displayed(text: String): String = IcbtText.sanitize(text, "").replace(SPACES, " ").trim()
