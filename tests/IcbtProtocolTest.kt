@@ -67,8 +67,9 @@ private fun callerInfo() {
     // SDK regex [^\p{Alnum}\s+] → '_' per code point.
     expect(CallerInfo("Dr. O'Brien (Work)").encode(), ascii("Dr_ O_Brien _W", 14), "punctuation")
     expect(CallerInfo("Mom 😀!").encode(), ascii("Mom __", 14), "emoji is one code point")
-    // Android's Unicode-aware \p{Alnum} keeps non-ASCII letters, then US-ASCII makes them '?'.
-    expect(CallerInfo("राम").encode(), ascii("???", 14), "devanagari")
+    // Other scripts are romanised (Translit); without a platform transliterator the rest become '?'.
+    expect(CallerInfo("राम").encode(), ascii("Ram", 14), "devanagari")
+    expect(CallerInfo("Мир").encode(), ascii("???", 14), "no built-in table")
     // Improvements: accents fold, any whitespace becomes a space.
     expect(CallerInfo("José Müller").encode(), ascii("Jose Muller", 14), "accents")
     expect(CallerInfo("Jose\u0301").encode(), ascii("Jose", 14), "decomposed accent")

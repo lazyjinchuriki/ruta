@@ -364,8 +364,24 @@ fun main() {
     parser()
     roadNames()
     thenHints()
+    roundaboutExits()
     countdown()
     odometer()
     priorityLane()
     println("Navigation checks passed (parser, road names, then hints, countdown, odometer, priority lane).")
+}
+
+private fun roundaboutExits() {
+    fun cue(text: String) = MapsNavigationParser.parse("200 m", text, null, null, null, null) ?: error("unparsed: $text")
+    fun eq(actual: Any?, expected: Any?, what: String) = check(actual == expected) { "$what: got '$actual', want '$expected'" }
+    cue("At the roundabout, take the 2nd exit onto MG Rd").let { eq(it.roundaboutExit to it.tftRoad, 2 to "Exit 2", "numbered exit") }
+    cue("At the roundabout, take the third exit").let { eq(it.roundaboutExit to it.tftRoad, 3 to "Exit 3", "worded exit") }
+    cue("At Gandhi Circle, take the 1st exit onto Station Rd").let { eq(it.roundaboutExit to it.tftRoad, 1 to "Exit 1", "named roundabout") }
+    cue("At the roundabout, take the 2nd exit, then keep left").let { eq(it.roundaboutExit to it.tftRoad, 2 to "Exit 2", "exit before the then hint") }
+    cue("Enter the roundabout").let { eq(it.roundaboutExit to it.tftRoad, null to "", "no exit named") }
+    cue("At the roundabout, continue straight onto MG Rd").let { eq(it.roundaboutExit to it.tftRoad, null to "MG Rd", "road kept without an exit") }
+    // The exit of a later maneuver is not this one's; slip-road numbers are not roundabout exits.
+    cue("Turn right onto Church St, then at the roundabout, take the 2nd exit").let { eq(it.roundaboutExit to it.tftRoad, null to "Then rdbt", "then clause") }
+    cue("Take exit 12 toward Airport").let { eq(it.roundaboutExit, null, "slip road") }
+    eq(MapsNavigationParser.roundaboutExit("take the 12th exit"), null, "implausible number")
 }

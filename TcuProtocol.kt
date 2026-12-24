@@ -265,7 +265,8 @@ object IcbtText {
 
     /** Pure-ASCII result, one char per kept code point. */
     fun sanitize(text: String, replacement: String): String {
-        val composed = Normalizer.normalize(text, Normalizer.Form.NFC) // "e\u0301" → "é", so it can fold.
+        // Kana, Devanagari and other scripts become Latin letters first ([Translit]).
+        val composed = Normalizer.normalize(Translit.toLatin(text), Normalizer.Form.NFC) // "e\u0301" → "é", so it can fold.
         val out = StringBuilder(composed.length)
         var i = 0
         while (i < composed.length) {
@@ -377,9 +378,16 @@ data class MusicMeta(val title: String, val artist: String) {
         private const val FIELD = 14
         val CLEAR = MusicMeta("", "")
 
-        /** Artist, else album, else ""; a blank artist also falls back to the album. */
-        fun of(title: String?, artist: String?, album: String?) =
-            MusicMeta(title.orEmpty(), artist?.takeIf { it.isNotBlank() } ?: album.orEmpty())
+        /**
+         * Artist, else album, else ""; a blank artist also falls back to the album. [tidy] removes
+         * upload wording from the title ("(Official Video)", "| Movie | Singer") and [wrap] continues
+         * a title longer than one line on the second line in place of the artist ([MusicText]).
+         */
+        fun of(title: String?, artist: String?, album: String?, tidy: Boolean = false, wrap: Boolean = false): MusicMeta {
+            val second = artist?.takeIf { it.isNotBlank() } ?: album.orEmpty()
+            if (!tidy && !wrap) return MusicMeta(title.orEmpty(), second)
+            return MusicText.lines(title.orEmpty(), second, tidy, wrap).let { MusicMeta(it.first, it.second) }
+        }
     }
 }
 

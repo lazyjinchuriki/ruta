@@ -178,7 +178,7 @@ class ScooterConnection(
     /** After a final 0x0304/0x0305 failure music pauses briefly instead of retrying every second. */
     private var musicRetryAt = 0L
 
-    init { NavBridge.attach(app) }
+    init { NavBridge.attach(app); IcuTranslit.install() }
 
     fun permissions(): Array<String> = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyArray()
 
@@ -744,7 +744,7 @@ class ScooterConnection(
             }
         }
         val alert = messageAlerter.meta
-        val meta = alert ?: media?.let { MusicMeta.of(it.title, it.artist, it.album) } ?: MusicMeta.CLEAR
+        val meta = alert ?: media?.let { MusicMeta.of(it.title, it.artist, it.album, tidy = true, wrap = true) } ?: MusicMeta.CLEAR
         val metaBytes = meta.encode()
         if (hasMeta && lastMeta?.contentEquals(metaBytes) != true) {
             write(Tcu.MUSIC_META, metaBytes, critical = false, maxTries = 2, replaceable = true)

@@ -69,6 +69,9 @@ object RoadNames {
         return forms.firstOrNull { it.length <= limit } ?: forms.last()
     }
 
+    /** Road-field text for a roundabout exit: "Exit 2". Fits every budget the TFT has shown. */
+    fun exitHint(exit: Int): String = "Exit $exit"
+
     /** Wordings per NavTurn code, longest first; the last one fits the 9-character default budget. */
     private val THEN_HINTS: Map<Int, List<String>> = run {
         val left = listOf("Then left")

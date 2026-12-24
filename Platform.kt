@@ -89,3 +89,21 @@ private class MainLooperDispatcher(
         const val MAX_DELAY_MS = Long.MAX_VALUE / 2
     }
 }
+
+/**
+ * Android's ICU as [Translit.fallback]: scripts without a built-in table (Tamil, Telugu, Bengali,
+ * Cyrillic, Hangul, Chinese, ...) become ASCII letters on the scooter display instead of '?'.
+ */
+object IcuTranslit {
+    fun install() {
+        if (Translit.fallback != null) return
+        Translit.fallback = try {
+            val icu = android.icu.text.Transliterator.getInstance("Any-Latin; Latin-ASCII")
+            val convert: (String) -> String = { text -> synchronized(icu) { icu.transliterate(text) } }
+            convert
+        } catch (e: RuntimeException) {
+            DiagLog.append("Transliterator unavailable: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+}

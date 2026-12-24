@@ -17,13 +17,18 @@ data class MapsCue(
      * The second of two back-to-back maneuvers ("Turn left onto X, then turn right" → [NavTurn.RIGHT]),
      * only when it has a "Then …" hint ([RoadNames.thenHint]); null otherwise.
      */
-    val thenTurn: Int? = null
+    val thenTurn: Int? = null,
+    /** Which exit to take at a roundabout ("take the 2nd exit" → 2); null when Maps does not say or [turn] is no roundabout. */
+    val roundaboutExit: Int? = null
 ) {
     /**
-     * The 0x0303 road text: the "Then …" hint when a second maneuver follows right after this one
+     * The 0x0303 road text: "Exit 2" at a roundabout whose exit Maps names (the symbol alone does not
+     * say which one), else the "Then …" hint when a second maneuver follows right after this one
      * ("Then left"), else [road] fitted for the TFT ([RoadNames.fit]: "Riverside Garden Rd" → "Riverside").
      */
-    val tftRoad: String by lazy { thenTurn?.let { RoadNames.thenHint(it) } ?: RoadNames.fit(road) }
+    val tftRoad: String by lazy {
+        roundaboutExit?.let { RoadNames.exitHint(it) } ?: thenTurn?.let { RoadNames.thenHint(it) } ?: RoadNames.fit(road)
+    }
 
     /** [turn] as a brand-neutral [Maneuver] (derived; [turn] stays the source of truth for now). */
     val maneuver: Maneuver get() = Maneuver.fromHero(turn)
@@ -148,7 +153,8 @@ object MapsNavigationParser {
             turn = turn ?: NavTurn.STRAIGHT, distanceMeters = distance, instruction = instruction,
             road = road(instruction), arrivalHour24 = hour, arrivalMinute = minute,
             remainingMeters = remaining, rerouting = rerouting,
-            thenTurn = thenTurn(instruction) ?: separateThen?.let(::hintTurn)
+            thenTurn = thenTurn(instruction) ?: separateThen?.let(::hintTurn),
+            roundaboutExit = if (turn == NavTurn.ROUNDABOUT_LEFT || turn == NavTurn.ROUNDABOUT_RIGHT) roundaboutExit(lower) else null
         )
     }
 
@@ -244,6 +250,19 @@ object MapsNavigationParser {
             right && !left -> NavTurn.RIGHT
             else -> null
         }
+    }
+
+    private val EXIT_ORDINAL = Regex("""\b(?:(\d{1,2})(?:st|nd|rd|th)|(first|second|third|fourth|fifth|sixth|seventh))\s+exit\b""")
+    private val ORDINAL_WORDS = listOf("first", "second", "third", "fourth", "fifth", "sixth", "seventh")
+
+    /**
+     * The exit number of the current maneuver in a lower-case instruction ("at the roundabout, take
+     * the 2nd exit onto x" → 2), 1–9; null when it names none. A later "then …" clause is ignored.
+     */
+    fun roundaboutExit(lower: String): Int? {
+        val match = EXIT_ORDINAL.find(current(lower.replace(SIDE_NOTE, "").trim())) ?: return null
+        val number = match.groupValues[1].toIntOrNull() ?: (ORDINAL_WORDS.indexOf(match.groupValues[2]) + 1)
+        return number.takeIf { it in 1..9 }
     }
 
     /** Next road: "onto X", then "on X", "toward X", "to X"; side notes, then clauses, trailing clauses and "/" aliases dropped. */
