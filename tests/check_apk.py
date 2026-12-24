@@ -102,6 +102,8 @@ def tool(name):
            or next((str(p) for p in (Path.home() / "Library/Android/sdk", Path.home() / "Android/Sdk") if p.is_dir()),
                    str(Path.home() / "Library/Android/sdk")))
     path = Path(sdk) / "build-tools" / os.environ.get("ANDROID_BUILD_TOOLS", "36.0.0") / name
+    # Windows SDKs ship aapt2.exe / zipalign.exe and apksigner.bat.
+    path = next((c for c in (path, path.with_name(name + ".exe"), path.with_name(name + ".bat")) if c.is_file()), path)
     if not path.exists():
         sys.exit(f"check_apk: {path} not found (set ANDROID_HOME / ANDROID_BUILD_TOOLS)")
     return str(path)

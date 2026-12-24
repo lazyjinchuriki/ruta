@@ -99,6 +99,13 @@ export ANDROID_HOME="$SDK" ANDROID_BUILD_TOOLS="$BUILD_TOOLS_VERSION"   # tests/
 
 [[ -d "$SDK" ]] || fail "Android SDK not found at $SDK (set ANDROID_HOME)"
 [[ -e "$ANDROID_JAR" ]] || fail "missing $ANDROID_JAR (install 'platforms;$PLATFORM' with sdkmanager, or set ANDROID_PLATFORM)"
+# Windows (Git Bash): the SDK ships aapt2.exe / zipalign.exe and d8.bat / apksigner.bat.
+bt_tool() {
+    local ext
+    for ext in "" .exe .bat; do [[ -f "$BT/$1$ext" ]] && { echo "$BT/$1$ext"; return; }; done
+    echo "$BT/$1"
+}
+AAPT2="$(bt_tool aapt2)"; D8="$(bt_tool d8)"; ZIPALIGN="$(bt_tool zipalign)"; APKSIGNER="$(bt_tool apksigner)"
 [[ -x "$BT/aapt2" ]] || fail "missing $BT (install 'build-tools;$BUILD_TOOLS_VERSION' with sdkmanager, or set ANDROID_BUILD_TOOLS)"
 
 if [[ $mode != resources ]]; then
@@ -130,8 +137,8 @@ mkdir -p "$BUILD" "$SRC/dist"
 # code loads resources by name (resources.getIdentifier), so names are checked in the lint stage.
 link_resources() {
     rm -f "$BUILD/res.zip" "$1"
-    "$BT/aapt2" compile --dir "$SRC/res" -o "$BUILD/res.zip"
-    "$BT/aapt2" link -o "$1" -I "$ANDROID_JAR" --manifest "$SRC/AndroidManifest.xml" \
+    "$AAPT2" compile --dir "$SRC/res" -o "$BUILD/res.zip"
+    "$AAPT2" link -o "$1" -I "$ANDROID_JAR" --manifest "$SRC/AndroidManifest.xml" \
         --min-sdk-version "$MIN_SDK" --target-sdk-version "$TARGET_SDK" \
         --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" --replace-version \
         "$BUILD/res.zip"
@@ -177,7 +184,7 @@ python3 "$SRC/tests/check_icons.py" "$SRC"
 # so only other diagnostics are shown. Full log: build/d8.log.
 stage=d8
 rm -rf "$BUILD/dex" && mkdir -p "$BUILD/dex"
-if ! "$BT/d8" --release --min-api "$MIN_SDK" --lib "$ANDROID_JAR" --output "$BUILD/dex" \
+if ! "$D8" --release --min-api "$MIN_SDK" --lib "$ANDROID_JAR" --output "$BUILD/dex" \
         "$BUILD/classes.jar" "$STDLIB" "$COROUTINES" >"$BUILD/d8.log" 2>&1; then
     cat "$BUILD/d8.log" >&2
     false
@@ -194,12 +201,18 @@ link_resources "$BUILD/unsigned.apk"
 stage=package
 chmod 644 "$BUILD"/dex/classes*.dex
 TZ=UTC touch -t 198001010000 "$BUILD"/dex/classes*.dex
-(cd "$BUILD/dex" && TZ=UTC zip -q -X -D "$BUILD/unsigned.apk" classes*.dex)
+if command -v zip >/dev/null; then
+    (cd "$BUILD/dex" && TZ=UTC zip -q -X -D "$BUILD/unsigned.apk" classes*.dex)
+else
+    # No zip (Git Bash on Windows): append with Python instead. Same content; the bytes can differ
+    # from a zip-built APK, so use a machine with zip for F-Droid-reproducible builds.
+    python3 "$SRC/tools/zip_add.py" "$BUILD/unsigned.apk" "$BUILD"/dex/classes*.dex
+fi
 
 # 6. Align (16 KB page alignment for uncompressed entries) and sign v2+v3, keeping zipalign's layout
 # (apksigner would re-pad every entry) so the signed APK is the unsigned one plus a signature.
 stage=zipalign
-"$BT/zipalign" -f -P 16 4 "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
+"$ZIPALIGN" -f -P 16 4 "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
 if [[ $mode == unsigned ]]; then
     stage=check_apk
     python3 "$SRC/tests/check_apk.py" --unsigned "$BUILD/aligned.apk"
@@ -212,7 +225,7 @@ stage=apksigner
 rm -f "$BUILD/signed.apk"
 # Passwords reach apksigner through its environment (env:NAME), never its command line.
 RUTA_KEYSTORE_PASS="$RUTA_KEYSTORE_PASS" RUTA_KEY_PASS="${RUTA_KEY_PASS:-$RUTA_KEYSTORE_PASS}" \
-    "$BT/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$RUTA_KEY_ALIAS" \
+    "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$RUTA_KEY_ALIAS" \
     --ks-pass env:RUTA_KEYSTORE_PASS --key-pass env:RUTA_KEY_PASS \
     --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
     --v4-signing-enabled false --alignment-preserved \
