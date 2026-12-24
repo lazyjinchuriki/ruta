@@ -1908,6 +1908,20 @@ class MainActivity : Activity(), Host {
         scheduleRender()
     }
 
+    override fun togglePopupTest() {
+        if (needsLink()) return
+        val wasRunning = connection.popupTestRunning
+        connection.togglePopupTest()
+        showSnackbar(when {
+            wasRunning -> "Popup test stopped"
+            connection.popupTestRunning -> "Popup test on the scooter for ${ClusterLab.durationMs / 1000} s"
+            else -> "Popup test not started (see the log)"
+        })
+        scheduleRender()
+    }
+
+    override val popupTestRunning: Boolean get() = !Demo.active && connection.popupTestRunning
+
     override fun startRoadNameTest() {
         if (needsLink()) return
         connection.startRoadWidthTest()

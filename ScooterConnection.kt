@@ -651,6 +651,7 @@ class ScooterConnection(
      */
     private fun clusterTick(attempt: Int) {
         if (attempt != generation || phase != LinkPhase.READY) return
+        labTick()
         sendPhoneStatus()
         pushNavigation()
         pushMusic()
@@ -666,7 +667,8 @@ class ScooterConnection(
         val signal = runCatching { app.getSystemService(TelephonyManager::class.java).signalStrength?.level }.getOrNull() ?: 0
         val call = PhoneBridge.call
         val calls = callsEnabled
-        val callState = if (calls) call.tcuState(uptime) else TcuCallState.NONE
+        val lab = labStep(uptime)
+        val callState = lab?.call ?: if (calls) call.tcuState(uptime) else TcuCallState.NONE
         val counts = PhoneBridge.counts
         val missed = if (calls) counts.missedCalls else 0
         val status = PhoneStatus(
@@ -674,11 +676,11 @@ class ScooterConnection(
             headset = PhoneBridge.headset,
             missedCallAlert = missed > 0, callState = callState,
             smsFlag = counts.unreadMessages > 0, smsCount = counts.unreadMessages, missedCount = missed,
-            callDurationS = if (calls) call.durationS(uptime) else 0
+            callDurationS = if (lab != null) (ClusterLab.intoStep(uptime - labStartedAt) / 1000).toInt() else if (calls) call.durationS(uptime) else 0
         )
         write(Tcu.PHONE_STATE, status.encode(), critical = false, maxTries = 1, replaceable = true)
         lastStatusKey = statusKey()
-        val caller = if (callState.showsCaller) CallerInfo.forCall(call.name, call.number) else null
+        val caller = if (lab != null) lab.caller?.let { CallerInfo(it) } else if (callState.showsCaller) CallerInfo.forCall(call.name, call.number) else null
         if (caller != null && characteristic(Tcu.CALLER_INFO) != null) write(Tcu.CALLER_INFO, caller.encode(), critical = false, maxTries = 1, replaceable = true)
         if (callState != lastCallLogged) {
             lastCallLogged = callState
@@ -730,8 +732,10 @@ class ScooterConnection(
         val now = SystemClock.elapsedRealtime()
         messageAlerter.tick(now, messageConditions())?.let { change -> messageAlerter.describe(change)?.let { log(it) } }
         if (now < musicRetryAt || PhoneBridge.call.inCall) return
-        val media = if (musicEnabled) PhoneBridge.media else null
-        val info = MusicInfo.of(media?.playbackState, PhoneBridge.volume.level, media?.progressPercent(now) ?: 0)
+        val lab = labStep(now)
+        val media = if (musicEnabled && lab == null) PhoneBridge.media else null
+        val info = if (lab != null) MusicInfo(active = lab.session, playing = lab.playing, volume = PhoneBridge.volume.level, elapsedPercent = 50)
+        else MusicInfo.of(media?.playbackState, PhoneBridge.volume.level, media?.progressPercent(now) ?: 0)
         val infoBytes = info.encode()
         val changed = lastMusicInfo?.contentEquals(infoBytes) != true
         if (hasInfo && (changed || (info.playing && now - lastMusicSentAt >= 1_000))) {
@@ -743,7 +747,7 @@ class ScooterConnection(
                 log("Display music: ${if (!info.active) "no session" else if (info.playing) "playing" else "paused"}, volume ${info.volume}/${MusicInfo.VOLUME_STEPS} · ${infoBytes.hex()}")
             }
         }
-        val alert = messageAlerter.meta
+        val alert = if (lab != null) lab.song ?: MusicMeta.CLEAR else messageAlerter.meta
         val meta = alert ?: media?.let { MusicMeta.of(it.title, it.artist, it.album, tidy = true, wrap = true) } ?: MusicMeta.CLEAR
         val metaBytes = meta.encode()
         if (hasMeta && lastMeta?.contentEquals(metaBytes) != true) {
@@ -791,6 +795,7 @@ class ScooterConnection(
         // An empty song is never the first 0x0305 of a connection.
         lastMeta = MusicMeta.CLEAR.encode(); musicRetryAt = 0
         messageAlerter.reset()
+        labRunning = false; labIndex = -1; labNavShown = false
     }
 
     /**
@@ -806,6 +811,8 @@ class ScooterConnection(
         val events = frame.events
         val event = events.firstOrNull() ?: return log("Handlebar $hex: no action")
         val ignored = events.drop(1).takeIf { it.isNotEmpty() }?.let { " (also decoded ${it.joinToString { e -> e.name.lowercase() }}; ignored)" }.orEmpty()
+        // Popup test: presses are what is being measured; they must not answer anything or start music.
+        if (labRunning) return log("Handlebar $hex: ${event.name.lowercase()}$ignored (popup test: logged only)")
         // Play/pause while a sender alert shows only dismisses it (it must not start music).
         if (event == HardControlEvent.MUSIC_PLAY_PAUSE && messageAlerter.press(SystemClock.elapsedRealtime())) {
             lastHandlebar = "dismiss message alert"; lastHandlebarAt = SystemClock.elapsedRealtime()
@@ -817,6 +824,55 @@ class ScooterConnection(
         val done = PhoneBridge.handlebar(event)
         lastHandlebar = done; lastHandlebarAt = SystemClock.elapsedRealtime()
         log("Handlebar $hex: $done$ignored")
+    }
+
+    // --- Popup test (ClusterLab): scripted call, song, voice and turn-by-turn frames ---
+
+    private var labStartedAt = 0L
+    private var labRunning = false
+    private var labIndex = -1
+    private var labNavShown = false
+
+    /** True while the Popup test script runs. */
+    val popupTestRunning: Boolean get() = labRunning
+
+    /** The script's current step; null when the test is not running. */
+    private fun labStep(uptime: Long): LabStep? =
+        if (!labRunning) null else ClusterLab.indexAt(uptime - labStartedAt)?.let { ClusterLab.STEPS[it] }
+
+    /** Starts the Popup test, or stops it while it runs. Needs READY and no real call. */
+    fun togglePopupTest() {
+        if (labRunning) { endLab("stopped"); return }
+        if (phase != LinkPhase.READY) { log("Popup test needs a connected scooter"); return }
+        if (PhoneBridge.call.inCall) { log("Popup test not started: a call is up"); return }
+        labRunning = true; labStartedAt = SystemClock.elapsedRealtime(); labIndex = -1
+        log("Popup test started: ${ClusterLab.STEPS.size} steps, ${ClusterLab.durationMs / 1000} s. Scooter on its stand.")
+        labTick()
+        sendPhoneStatus(); pushNavigation(); pushMusic()
+    }
+
+    /** Once a second and at the start: logs each new step, sends its voice state, ends the script. */
+    private fun labTick() {
+        if (!labRunning) return
+        if (PhoneBridge.call.inCall) { endLab("ended by a real call"); return }
+        val index = ClusterLab.indexAt(SystemClock.elapsedRealtime() - labStartedAt)
+        if (index == null) { endLab("finished"); return }
+        if (index == labIndex) return
+        labIndex = index
+        val step = ClusterLab.STEPS[index]
+        log(ClusterLab.describe(index))
+        step.voice?.let { state ->
+            if (characteristic(Tcu.VOICE_ASSIST) != null) write(Tcu.VOICE_ASSIST, state.encode(), critical = false, maxTries = 2)
+            else log("No 0x0307 characteristic: voice state not sent")
+        }
+    }
+
+    private fun endLab(why: String) {
+        labRunning = false; labIndex = -1
+        log("Popup test $why")
+        if (characteristic(Tcu.VOICE_ASSIST) != null) write(Tcu.VOICE_ASSIST, VoiceAssistState.NO_ACTION.encode(), critical = false, maxTries = 2)
+        lastStatusKey = null
+        if (phase == LinkPhase.READY) { sendPhoneStatus(); pushNavigation(); pushMusic() }
     }
 
     // --- Turn-by-turn (0x0303): Maps frames, display test, road-name width test ---
@@ -897,9 +953,12 @@ class ScooterConnection(
             log("${finished.label} finished")
             if (NavBridge.cue == null) NavBridge.exitPending = true
         }
-        if (test == null && (NavBridge.exitPending || !navigationEnabled)) { stopNavigation(); return }
         val now = LocalDateTime.now()
-        val frame = (if (test != null) testFrame(test, now, uptime) else NavBridge.frame(now)) ?: return
+        val labFrame = labStep(uptime)?.let { step -> now.plusMinutes(9).let { ClusterLab.navFrame(step, it.hour, it.minute) } }
+        if (labFrame == null && labNavShown) { labNavShown = false; if (NavBridge.cue == null) NavBridge.exitPending = true }
+        if (labFrame != null) labNavShown = true
+        if (test == null && labFrame == null && (NavBridge.exitPending || !navigationEnabled)) { stopNavigation(); return }
+        val frame = labFrame ?: (if (test != null) testFrame(test, now, uptime) else NavBridge.frame(now)) ?: return
         if (frame == lastNavFrame && uptime - lastNavSentAt < 900) return
         val bytes = frame.encode()
         if (!navigationSending) { log("Turn-by-turn started"); navigationAckedAt = 0; navigationError = null }

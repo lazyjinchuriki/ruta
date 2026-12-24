@@ -398,6 +398,11 @@ interface Host {
     /** Sends road names of 8–12 characters to measure the TFT's visible width (needs READY). */
     fun startRoadNameTest() {}
 
+    /** Popup test (ClusterLab): starts the scripted call / song / voice / roundabout frames, or stops them (needs READY). */
+    fun togglePopupTest() {}
+
+    val popupTestRunning: Boolean get() = false
+
     /** True while the display test or road-name test runs. */
     val displayTestRunning: Boolean get() = false
 

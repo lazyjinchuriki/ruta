@@ -654,6 +654,8 @@ class MoreScreen(private val host: Host) : Screen {
         private val displayRow = ListItem(ctx, "Display test", null, "navigation") { displayTest() }
         private val roadRow = ListItem(ctx, "Road-name test", null, "route") { roadNameSheet() }
         private val arrowRow = ListItem(ctx, "Arrow test", null, "turn_left") { arrowSheet() }
+        private val popupRow = ListItem(ctx, "Popup test", null, "call") { popupSheet() }
+        private var popupShown = false
         private var arrowShown = false
         // M2: moved here from the main list. Only the button acts (a stray row tap resets nothing).
         private val resetButton = ctx.actionButton("Reset", ButtonVariant.TEXT) { resetUnits() }
@@ -711,7 +713,8 @@ class MoreScreen(private val host: Host) : Screen {
             val page = scaffold.page
             page.add(testsHeader, 0)
             arrowRow.tooltipText = "Shows each arrow code on the scooter display so you can note what it draws"
-            page.add(testsGroup.apply { addView(probeRow); addView(displayRow); addView(roadRow); addView(arrowRow) }, 0)
+            page.add(testsGroup.apply { addView(probeRow); addView(displayRow); addView(roadRow); addView(arrowRow); addView(popupRow) }, 0)
+            popupRow.tooltipText = "Test calls, song text, voice states and roundabout exits on the scooter display"
 
             unitsRow.tooltipText = "Detect the battery's reporting units again (if charge or temperature look wrong)"
             resetButton.contentDescription = "Reset battery units"
@@ -802,6 +805,26 @@ class MoreScreen(private val host: Host) : Screen {
             host.resetUnits()
         }
 
+        private fun popupSheet() {
+            if (!ready()) return
+            if (host.popupTestRunning) { host.togglePopupTest(); renderTests(); return }
+            val content = ctx.column().apply {
+                addView(ctx.textView(
+                    "Scooter parked on its stand. For ${ClusterLab.durationMs / 1000} s the display gets test song text, test calls " +
+                        "(no real call is made), voice states and roundabout frames. Each step shows its number (S5 INCOMING). " +
+                        "Press accept or reject when a step asks, and note what the display and buzzer do. " +
+                        "The log lists every step and every button the scooter reports.",
+                    Typography.bodyMedium, Theme.onSurfaceVariant
+                ).apply { setPadding(ctx.dp(Spacing.S), 0, ctx.dp(Spacing.S), 0) }, ctx.params())
+                addView(buttons(
+                    ctx.actionButton("Cancel", ButtonVariant.TEXT) { dismissSheet() },
+                    ctx.filledButton("Start", "play_arrow") { dismissSheet(); popupRow.haptic(HapticFeedbackConstants.CONFIRM); host.togglePopupTest(); renderTests() }
+                ), ctx.params(Spacing.L))
+            }
+            dismissSheet()
+            present(content, "Popup test")
+        }
+
         private fun roadNameSheet() {
             val content = ctx.column().apply {
                 addView(ctx.textView(
@@ -880,6 +903,7 @@ class MoreScreen(private val host: Host) : Screen {
             toolsFor = tools
             probeRow.visible(DiagTool.HERO_STATS_PROBE in tools)
             displayRow.visible(DiagTool.HERO_DISPLAY_TEST in tools)
+            popupRow.visible(DiagTool.HERO_DISPLAY_TEST in tools)
             roadRow.visible(DiagTool.ROAD_WIDTH_TEST in tools)
             arrowRow.visible(DiagTool.ARROW_SWEEP in tools)
             val tests = listOf(DiagTool.HERO_STATS_PROBE, DiagTool.HERO_DISPLAY_TEST, DiagTool.ROAD_WIDTH_TEST, DiagTool.ARROW_SWEEP).any { it in tools }
@@ -895,6 +919,8 @@ class MoreScreen(private val host: Host) : Screen {
             val testing = host.displayTestRunning
             val probing = SystemClock.uptimeMillis() < probeUntil
             val next = Triple(probing, testing && lastTest !== roadRow, testing && lastTest === roadRow)
+            val popping = host.popupTestRunning
+            if (popping != popupShown) { popupShown = popping; popupRow.setTrailingText(if (popping) "Running" else null, Theme.primary) }
             val sweeping = host.arrowSweepRunning
             if (sweeping != arrowShown) { arrowShown = sweeping; arrowRow.setTrailingText(if (sweeping) "Running" else null, Theme.primary) }
             if (next == running) return

@@ -87,6 +87,7 @@ async def pair(address, pin, log):
         raise RuntimeError("not bonded yet: set RUTA_SCOOTER_PIN to the scooter's Bluetooth PIN")
 
     def requested(_sender, args):
+        log.line("pair", f"scooter asks for {args.pairing_kind!r}")
         if args.pairing_kind == DevicePairingKinds.PROVIDE_PIN:
             args.accept_with_pin(pin)
         elif args.pairing_kind == DevicePairingKinds.CONFIRM_ONLY:
@@ -98,7 +99,13 @@ async def pair(address, pin, log):
     token = custom.add_pairing_requested(requested)
     try:
         kinds = DevicePairingKinds.PROVIDE_PIN | DevicePairingKinds.CONFIRM_ONLY
-        result = await custom.pair_async(kinds, DevicePairingProtectionLevel.ENCRYPTION)
+        # A PIN (passkey) bond is an authenticated one; fall back to whatever the scooter offers.
+        result = None
+        for level in (DevicePairingProtectionLevel.ENCRYPTION_AND_AUTHENTICATION, DevicePairingProtectionLevel.DEFAULT):
+            result = await custom.pair_async(kinds, level)
+            log.line("pair", f"{level.name}: {result.status.name}")
+            if result.status in (DevicePairingResultStatus.PAIRED, DevicePairingResultStatus.ALREADY_PAIRED):
+                break
     finally:
         custom.remove_pairing_requested(token)
     ok = (DevicePairingResultStatus.PAIRED, DevicePairingResultStatus.ALREADY_PAIRED)
@@ -142,7 +149,7 @@ async def run(args):
 
     async with BleakClient(scooter, disconnected_callback=lambda _c: loop.call_soon_threadsafe(stop.set)) as client:
         present = {c.uuid for s in client.services for c in s.characteristics}
-        log.line("gatt", "characteristics: " + " ".join(sorted(u[4:8] for u in present if u.endswith(BASE[8:]))))
+        log.line("gatt", "characteristics: " + " ".join(sorted(u[4:8] for u in present if u.endswith("-0000-1000-8000-00805f9b34fb"))))
         for needed in (TCU_HEARTBEAT, PHONE_HEARTBEAT, STATS_REQUEST, STATS):
             if needed not in present:
                 log.line("gatt", f"missing {needed[4:8]}: not the protocol this tool knows")

@@ -131,7 +131,10 @@ data class NavFrame(
     val arrivalMinute: Int,
     val remainingMeters: Int,
     val remainingMinutes: Int,
-    val road: String
+    val road: String,
+    /** Bytes 11 and 12. Ruta sends 0 in normal use; the Popup test (ClusterLab) sets them to see whether the display draws them. */
+    val roundaboutExit: Int = 0,
+    val speedLimit: Int = 0
 ) {
     /** Exactly what the 14-byte road field carries (ASCII, sanitised, cut), for the app's TFT preview. */
     val roadText: String get() = String(roadBytes(road), Charsets.US_ASCII).trimEnd('\u0000')
@@ -153,7 +156,7 @@ data class NavFrame(
         val tenths = (remainingMeters.coerceAtLeast(0) / 100).coerceAtMost(65535)
         bytes[8] = (tenths shr 8).toByte(); bytes[9] = tenths.toByte()
         bytes[10] = (remaining % 60).toByte()
-        bytes[11] = 0; bytes[12] = 0
+        bytes[11] = roundaboutExit.coerceIn(0, 255).toByte(); bytes[12] = speedLimit.coerceIn(0, 255).toByte()
         roadBytes(road).copyInto(bytes, 13)
         return bytes
     }
