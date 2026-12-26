@@ -312,12 +312,13 @@ data class CallerInfo(val first: String, val second: String = "") {
          * The contact name when resolved, else the number. Numbers keep only digits and '+' so
          * "+91 98765 43210" fits in 14 bytes (with its spaces the last digit would be cut). A [name]
          * that is really a formatted number (the dialer notification's title for an unsaved caller)
-         * is cleaned the same way. Null when there is nothing to show (do not send).
+         * is cleaned the same way. A name of which nothing can be shown (letters without a reading, see
+         * [IcbtText]) gives way to the number. Null when there is nothing to show (do not send).
          */
         fun forCall(name: String?, number: String?): CallerInfo? {
             val display = name?.trim().orEmpty()
-            if (display.isNotEmpty() && !display.equals("unknown", ignoreCase = true))
-                return CallerInfo(if (PHONE_LIKE.matches(display)) digitsOf(display) else display)
+            if (PHONE_LIKE.matches(display)) return CallerInfo(digitsOf(display))
+            if (!display.equals("unknown", ignoreCase = true) && IcbtText.sanitize(display, "").isNotBlank()) return CallerInfo(display)
             val digits = digitsOf(number.orEmpty())
             return if (digits.isEmpty()) null else CallerInfo(digits)
         }

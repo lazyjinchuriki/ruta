@@ -906,18 +906,12 @@ class ScooterConnection(
             return
         }
         if (!handlebarControlsEnabled) return log("Handlebar $hex: ${event.name.lowercase()}$ignored — handlebar controls are off")
-        // Opt-out switch (More › Alerts): the mute gesture opens the phone's assistant; the cluster shows "listening" for a moment.
-        if (event == HardControlEvent.MUSIC_MUTE && !PhoneBridge.call.inCall && Alerts.enabled(app, AlertKind.ASSISTANT_ON_MUTE)) {
+        // Opt-out switch (More › Alerts): the mute gesture opens the phone's assistant. During any call
+        // (internet calls too) it still mutes. Nothing is written to the display for it.
+        if (event == HardControlEvent.MUSIC_MUTE && !PhoneBridge.call.inCall && !PhoneBridge.callAudio && Alerts.enabled(app, AlertKind.ASSISTANT_ON_MUTE)) {
             val sent = PhoneBridge.pressAssistantKey()
             lastHandlebar = "assistant"; lastHandlebarAt = SystemClock.elapsedRealtime()
             log("Handlebar $hex: assistant${if (sent) "" else " (not done)"}$ignored")
-            if (sent && characteristic(Tcu.VOICE_ASSIST) != null) {
-                val attempt = generation
-                write(Tcu.VOICE_ASSIST, VoiceAssistState.LISTENING.encode(), critical = false, maxTries = 2)
-                main.postDelayed({
-                    if (attempt == generation && phase == LinkPhase.READY) write(Tcu.VOICE_ASSIST, VoiceAssistState.NO_ACTION.encode(), critical = false, maxTries = 2)
-                }, 6_000)
-            }
             return
         }
         val done = PhoneBridge.handlebar(event)
@@ -962,9 +956,11 @@ class ScooterConnection(
     /**
      * [frame] with its road as a scrolling window when the whole road name is longer than the display
      * shows ([MusicText.marquee]); hints ("Exit 2", "Then left") and names that fit are sent as they are.
+     * Close to the turn the line stands still on the short name ([RoadNames.scrollsAt]).
      */
     private fun scrollRoad(frame: NavFrame, uptime: Long): NavFrame {
         val cue = NavBridge.cue ?: return frame
+        if (!RoadNames.scrollsAt(frame.distanceMeters)) { roadScrollText = null; return frame }
         val text = if (cue.roundaboutExit != null || cue.thenTurn != null) frame.road else RoadNames.whole(cue.road)
         if (text != roadScrollText) { roadScrollText = text; roadScrollStartedAt = uptime }
         if (!MusicText.scrolls(text)) return if (text.isEmpty()) frame else frame.copy(road = text)

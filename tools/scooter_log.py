@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read-only logger for a Hero Vida scooter, straight from a Windows laptop's Bluetooth.
 
-    python tools/scooter_log.py [--seconds 120] [--tags 1-13] [--period 200] [--name HMC_]
+    python tools/scooter_log.py [--seconds 120] [--tags 1-6,8-13] [--period 200] [--name HMC_]
 
 Connects the way Ruta does (docs/protocols/hero-vida.md): bond with the scooter's PIN, answer the
 heartbeat, read the TCU info, then subscribe to vehicle state (0x0105), handlebar buttons (0x0306)
@@ -12,8 +12,8 @@ subscriptions (0x0401). It never touches the display characteristics (0x0301-0x0
 encrypted command service (0x0201-0x0203) or firmware update (0x0106).
 
 The PIN comes from the environment variable RUTA_SCOOTER_PIN (never from the command line, never
-stored here). Logs go to ~/.ruta-toolchain/logs, outside the project: they hold the scooter's
-Bluetooth name. The IMEI and VIN in the TCU info are not logged.
+stored here). Logs go to ~/.ruta-toolchain/logs, outside the project. The scooter's
+Bluetooth name is not logged. The IMEI and VIN in the TCU info are not logged.
 
 Before running: scooter switched on and on its stand, and no phone connected to it (close My VIDA
 and Ruta, or turn the phone's Bluetooth off). Type notes while it runs (e.g. "front brake", Enter)
@@ -139,7 +139,7 @@ async def run(args):
         log.line("scan", "no scooter found. Is it on, in range, and free (no phone connected)?")
         return 2
     scooter = scooters[0]
-    log.line("scan", f"found {scooter.name}")
+    log.line("scan", f"found a scooter ({len(scooters)} in range)")
 
     await pair(scooter.address, os.environ.get("RUTA_SCOOTER_PIN", ""), log)
 
@@ -222,7 +222,7 @@ async def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--seconds", type=int, default=120, help="how long to log [120]")
-    parser.add_argument("--tags", type=parse_tags, default=parse_tags("1-13"), help="stats tags, e.g. 1-13 or 2,5,8 [1-13]")
+    parser.add_argument("--tags", type=parse_tags, default=parse_tags("1-6,8-13"), help="stats tags, e.g. 2,5,8; 7 is the scooter's position and off by default [1-6,8-13]")
     parser.add_argument("--period", type=int, default=200, choices=(0, 100, 200), help="stats period in ms; 0 = one frame each [200]")
     parser.add_argument("--name", default="HMC_", help="Bluetooth name prefix of the scooter [HMC_]")
     parser.add_argument("--scan", type=float, default=10.0, help="scan time in seconds [10]")

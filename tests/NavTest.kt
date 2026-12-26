@@ -372,6 +372,8 @@ fun main() {
 }
 
 private fun roundaboutExits() {
+    // The road line scrolls far from the turn (or when the distance is unknown) and stands still close to it.
+    check(RoadNames.scrollsAt(0) && RoadNames.scrollsAt(151) && !RoadNames.scrollsAt(150) && !RoadNames.scrollsAt(1)) { "still near the turn" }
     fun cue(text: String) = MapsNavigationParser.parse("200 m", text, null, null, null, null) ?: error("unparsed: $text")
     fun eq(actual: Any?, expected: Any?, what: String) = check(actual == expected) { "$what: got '$actual', want '$expected'" }
     cue("At the roundabout, take the 2nd exit onto MG Rd").let { eq(it.roundaboutExit to it.tftRoad, 2 to "Exit 2", "numbered exit") }

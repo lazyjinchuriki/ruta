@@ -79,6 +79,10 @@ private fun callerInfo() {
     // Official rule: contact name when resolved, else the number; numbers lose spacing so they fit.
     check(CallerInfo.forCall("  Amma ", "+91 98765 43210") == CallerInfo("Amma"))
     check(CallerInfo.forCall(null, "+91 98765 43210") == CallerInfo("+919876543210"))
+    // A name the display cannot show at all gives way to the number, never to an empty field.
+    check(CallerInfo.forCall("张伟", "+91 98765 43210") == CallerInfo("+919876543210")) { "unreadable name, number known" }
+    check(CallerInfo.forCall("张伟", null) == null) { "unreadable name, no number" }
+    check(CallerInfo.forCall("राम", "+91 98765 43210") == CallerInfo("राम")) { "a readable name stays" }
     expect(CallerInfo.forCall("", "+91-98765-43210")!!.encode(), ascii("+919876543210", 14), "clean number")
     check(CallerInfo.forCall("UnKnown", "(040) 2345 6789") == CallerInfo("04023456789"))
     check(CallerInfo.forCall(null, null) == null && CallerInfo.forCall(" ", "Private") == null)

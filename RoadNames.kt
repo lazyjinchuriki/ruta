@@ -81,6 +81,12 @@ object RoadNames {
      */
     fun whole(name: String): String = joined(shorten(tokens(name)))
 
+    /** Within this distance of the turn the road line stops scrolling, so one glance reads the short name ([fit]). */
+    const val STILL_WITHIN_M = 150
+
+    /** Whether a long road name may scroll [distanceMeters] before the turn; 0 means the distance is not known. */
+    fun scrollsAt(distanceMeters: Int): Boolean = distanceMeters <= 0 || distanceMeters > STILL_WITHIN_M
+
     /** Road-field text for a roundabout exit: "Exit 2". Fits every budget the TFT has shown. */
     fun exitHint(exit: Int): String = "Exit $exit"
 
