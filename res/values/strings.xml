@@ -4,4 +4,12 @@
     <!-- Shown in Settings > Notification access; the component name must stay MapsNavigationListener. -->
     <string name="listener_label">Ruta directions &amp; music</string>
     <string name="ride_service_label">Ruta scooter link</string>
+    <!-- Home-screen widget: its name and description in the widget picker, and the example values of
+         the picker's preview (res/layout/widget_scooter_preview.xml; never shown on a placed widget). -->
+    <string name="widget_label">Scooter status</string>
+    <string name="widget_description">Charge, range and state of your scooter as Ruta last read them</string>
+    <string name="widget_preview_percent" translatable="false">80%</string>
+    <string name="widget_preview_state" translatable="false">Parked</string>
+    <string name="widget_preview_range" translatable="false">90 km est.</string>
+    <string name="widget_preview_updated" translatable="false">updated 09:41</string>
 </resources>

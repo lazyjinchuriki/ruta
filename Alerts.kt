@@ -33,7 +33,9 @@ enum class AlertKind {
     /** A new message shows as the cluster's incoming-call popup; accept reads it aloud ([MessagePopup]). */
     MESSAGE_POPUP,
     /** No alert either: the handlebar's mute gesture opens the phone's assistant instead of muting. */
-    ASSISTANT_ON_MUTE
+    ASSISTANT_ON_MUTE,
+    /** "Live charging status": the ongoing notification of [ChargeLive] while the scooter charges, not an alert of this file. */
+    CHARGE_LIVE
 }
 
 /**
@@ -68,7 +70,7 @@ object Alerts {
     // ------------------------------------------------------------------ settings
 
     /**
-     * The switch for [kind]. Defaults: range warning, charge alert, parking and the assistant gesture on;
+     * The switch for [kind]. Defaults: range warning, charge alert, parking, live charging status and the assistant gesture on;
      * charging stopped, show who messaged and its options ([OFF_BY_DEFAULT]) off.
      */
     fun enabled(context: Context, kind: AlertKind): Boolean = prefs(context).getBoolean(key(kind), kind !in OFF_BY_DEFAULT)
@@ -125,7 +127,7 @@ object Alerts {
             AlertKind.CHARGE_TARGET -> ID_CHARGE
             AlertKind.CHARGE_STOPPED -> ID_STOPPED
             AlertKind.PARKING, AlertKind.MESSAGE_SENDER, AlertKind.MESSAGE_OVER_MUSIC, AlertKind.MESSAGE_TEXT, AlertKind.MESSAGE_POPUP,
-            AlertKind.ASSISTANT_ON_MUTE -> return
+            AlertKind.ASSISTANT_ON_MUTE, AlertKind.CHARGE_LIVE -> return
         }
         runCatching { manager(context)?.cancel(id) }
     }
@@ -216,6 +218,7 @@ object Alerts {
         AlertKind.MESSAGE_TEXT -> "alert_message_text"
         AlertKind.MESSAGE_POPUP -> "alert_message_popup"
         AlertKind.ASSISTANT_ON_MUTE -> "assistant_on_mute"
+        AlertKind.CHARGE_LIVE -> "charge_live"
     }
 
     private fun label(kind: AlertKind): String = when (kind) {
@@ -228,6 +231,7 @@ object Alerts {
         AlertKind.MESSAGE_TEXT -> "show the message text"
         AlertKind.MESSAGE_POPUP -> "message popup"
         AlertKind.ASSISTANT_ON_MUTE -> "assistant on mute"
+        AlertKind.CHARGE_LIVE -> "live charging status"
     }
 
     private fun snap(percent: Int): Int = TARGETS.minByOrNull { kotlin.math.abs(it - percent) } ?: DEFAULT_TARGET

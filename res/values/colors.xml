@@ -15,4 +15,12 @@
     <color name="ruta_theme_on_surface">#FFE1E3DE</color>
     <color name="ruta_theme_primary">#FFADD28A</color>
     <color name="ruta_theme_on_surface_variant">#FFC2C8BC</color>
+
+    <!-- Home-screen widget (res/layout/widget_scooter*.xml), light, Android 11 fallback: tones of the
+         same seed. The launcher's day/night decides (values-night), not the app's dark theme;
+         values-v31 and values-night-v31 map these names to the system palettes (Material You). -->
+    <color name="widget_surface">#FFDCE8CF</color>
+    <color name="widget_on_surface">#FF161E10</color>
+    <color name="widget_on_surface_variant">#FF43483E</color>
+    <color name="widget_primary">#FF3C6A1E</color>
 </resources>

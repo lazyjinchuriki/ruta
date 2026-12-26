@@ -81,7 +81,7 @@ private fun heroDriverWritesOnlyAllowlisted(root: File) {
     val allowed = mapOf(
         "OS_INFO" to Tcu.OS_INFO, "PHONE_HEARTBEAT" to Tcu.PHONE_HEARTBEAT, "STATS_REQUEST" to Tcu.STATS_REQUEST,
         "PHONE_STATE" to Tcu.PHONE_STATE, "CALLER_INFO" to Tcu.CALLER_INFO, "NAV_INFO" to Tcu.NAV_INFO,
-        "MUSIC_INFO" to Tcu.MUSIC_INFO, "MUSIC_META" to Tcu.MUSIC_META
+        "MUSIC_INFO" to Tcu.MUSIC_INFO, "MUSIC_META" to Tcu.MUSIC_META, "VOICE_ASSIST" to Tcu.VOICE_ASSIST
     )
     check(allowed.values.toSet() == HeroVidaProfile.WRITABLE) { "Hero WritePolicy and this list differ" }
     val calls = Regex("""(?<![\w.])(fun\s+)?write\(([^,)]*)""").findAll(text).toList()
@@ -93,6 +93,9 @@ private fun heroDriverWritesOnlyAllowlisted(root: File) {
         check(target != null && target in allowed) { "ScooterConnection writes to '${call.groupValues[2].trim()}'" }
     }
     check(declarations == 1) { "one write helper expected, found $declarations" }
+    // 0x0307 carries a voice state only (one byte from VoiceAssistState), never free bytes.
+    val voice = Regex("""(?<![\w.])write\(Tcu\.VOICE_ASSIST,\s*([^,)]*\))""").findAll(text).map { it.groupValues[1].trim() }.toList()
+    check(voice.isNotEmpty() && voice.all { it == "state.encode()" || Regex("""^VoiceAssistState\.[A-Z_]+\.encode\(\)$""").matches(it) }) { "0x0307 payloads: $voice" }
     // The only radio writes: the helper's two API-level branches and the notify helper's CCCD.
     check(Regex("""\.writeCharacteristic\(""").findAll(text).count() == 2) { "a write path bypasses the write helper" }
     check(Regex("""\.writeDescriptor\(""").findAll(text).count() == 2) { "a descriptor write bypasses the notify helper" }
@@ -109,7 +112,7 @@ private fun heroPolicy() {
     check(!HeroVidaProfile.writes.allows(Tcu.COMMAND_SERVICE, bytes))
     for (uuid in HeroVidaProfile.WRITABLE) check(HeroVidaProfile.writes.checked(OutFrame(uuid, bytes)).characteristic == uuid)
     // Reads and subscriptions are never writes.
-    for (uuid in listOf(Tcu.TCU_INFO, Tcu.TCU_HEARTBEAT, Tcu.VEHICLE_STATE, Tcu.STATS_UPDATE, Tcu.ICBT_CONTROL, Tcu.CCCD)) {
+    for (uuid in listOf(Tcu.TCU_INFO, Tcu.TCU_HEARTBEAT, Tcu.VEHICLE_STATE, Tcu.ESYNC_STATE, Tcu.STATS_UPDATE, Tcu.ICBT_CONTROL, Tcu.CCCD)) {
         check(!HeroVidaProfile.writes.allows(uuid, bytes))
     }
 }
@@ -209,7 +212,9 @@ private fun permissions(root: File) {
     val expected = setOf(
         "BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "BLUETOOTH", "BLUETOOTH_ADMIN", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION",
         "INTERNET", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "FOREGROUND_SERVICE_LOCATION",
-        "POST_NOTIFICATIONS", "READ_PHONE_STATE", "READ_CALL_LOG", "READ_CONTACTS", "ANSWER_PHONE_CALLS"
+        "POST_NOTIFICATIONS", "READ_PHONE_STATE", "READ_CALL_LOG", "READ_CONTACTS", "ANSWER_PHONE_CALLS",
+        // Normal permission (no dialog): the live charging status may be an Android 16+ Live Update (ChargeLive.kt).
+        "POST_PROMOTED_NOTIFICATIONS"
     )
     check(found == expected) { "permissions changed: added ${found - expected}, removed ${expected - found}" }
 }
@@ -223,6 +228,10 @@ private fun loadBearingIds(root: File) {
     has("SecureStore.kt", "\"companion\"")
     has("SecureStore.kt", "\"brand.\$mac\"")
     has("RideService.kt", "\"vida_ride\"")
+    has("ChargeLive.kt", "\"charge_live\"")
+    // Renaming the widget's receiver removes the widgets people placed.
+    has("AndroidManifest.xml", "android:name=\"dev.codesurgen.ruta.ScooterWidget\"")
+    has("Widget.kt", "class ScooterWidget : AppWidgetProvider()")
     has("Vehicle.kt", "HERO_VIDA(\"hero_vida\"")
     has("Vehicle.kt", "TVS_IQUBE(\"tvs_iqube\"")
 }

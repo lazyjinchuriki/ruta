@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home-screen widget, dark, Material You (API 31+): secondary container and its text roles. -->
+    <color name="widget_surface">@android:color/system_accent2_800</color>
+    <color name="widget_on_surface">@android:color/system_accent2_50</color>
+    <color name="widget_on_surface_variant">@android:color/system_accent2_200</color>
+    <color name="widget_primary">@android:color/system_accent1_200</color>
+</resources>

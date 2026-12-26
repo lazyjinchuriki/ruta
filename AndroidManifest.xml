@@ -19,6 +19,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Live charging status as an Android 16+ Live Update (ChargeLive.kt). A normal permission: no
+         dialog; the user can still turn Live Updates off for Ruta in Android settings. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
     <!-- Calls on the TFT: incoming number, caller name, accept/reject from the handlebar.
          SMS permissions are deliberately absent (counts come from the notification listener). -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
@@ -76,5 +79,16 @@
                 <action android:name="android.service.notification.NotificationListenerService"/>
             </intent-filter>
         </service>
+
+        <!-- Home-screen widget "Scooter status" (Widget.kt). Exported so the launcher's widget host can
+             send it APPWIDGET_UPDATE; it reads no extras from the intent and only redraws what Ruta
+             stored. Component name is load-bearing: renaming it removes placed widgets. -->
+        <receiver android:name="dev.codesurgen.ruta.ScooterWidget" android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_scooter_info"/>
+        </receiver>
     </application>
 </manifest>

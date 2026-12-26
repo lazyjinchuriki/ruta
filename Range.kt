@@ -132,14 +132,24 @@ object ChargeEta {
     /** A session's average rate counts once it has run this long (Home's "Full in" uses the same 10 min). */
     const val RATE_AFTER_S = 600L
 
-    fun minutesToFull(socPercent: Double?, percentPerHour: Double?): Int? {
+    fun minutesToFull(socPercent: Double?, percentPerHour: Double?): Int? = minutesTo(100, socPercent, percentPerHour)
+
+    /**
+     * As [minutesToFull], to [targetPercent] (0..100) instead of full: the live charging status counts
+     * down to the charge target. 0 at or above the target.
+     */
+    fun minutesTo(targetPercent: Int, socPercent: Double?, percentPerHour: Double?): Int? {
         if (socPercent == null || !socPercent.isFinite() || percentPerHour == null || !percentPerHour.isFinite()) return null
         if (percentPerHour < MIN_PERCENT_PER_HOUR) return null
-        val missing = 100.0 - socPercent.coerceIn(0.0, 100.0)
+        val missing = targetPercent.coerceIn(0, 100) - socPercent.coerceIn(0.0, 100.0)
         if (missing <= 0.0) return 0
         val minutes = ceil(missing / percentPerHour * 60.0 - 1e-9).toInt()
         return minutes.takeIf { it <= MAX_MINUTES }
     }
+
+    /** [minutesTo] at [session]'s average rate, with the rules of the session form of [minutesToFull]. */
+    fun minutesTo(targetPercent: Int, socPercent: Double?, session: ChargeSession): Int? =
+        minutesTo(targetPercent, socPercent ?: session.socEnd, session.percentPerHour.takeIf { session.durationS >= RATE_AFTER_S })
 
     /**
      * [minutesToFull] at [session]'s average rate, from the live charge [socPercent] (the session's
