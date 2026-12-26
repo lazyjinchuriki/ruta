@@ -194,33 +194,36 @@ object ChargeLive {
     /** A res/drawable by name (no R class); 0 when absent. */
     @SuppressLint("DiscouragedApi")
     private fun drawable(app: Context, name: String): Int = app.resources.getIdentifier(name, "drawable", app.packageName)
+}
 
-    /**
-     * The Android 16 (API 36) calls, in their own class so older phones never load them. Checked
-     * against the android-36 platform jar: Notification.ProgressStyle (setProgressSegments,
-     * setProgress), Notification.Builder.setShortCriticalText, Notification.hasPromotableCharacteristics,
-     * NotificationManager.canPostPromotedNotifications. The promotion request has no constant in that
-     * jar: it is the extra Android documents as Notification.EXTRA_REQUEST_PROMOTED_ONGOING, written
-     * here by its key. The manifest declares android.permission.POST_PROMOTED_NOTIFICATIONS (a normal
-     * permission, no dialog).
-     */
-    private object LiveUpdate {
-        private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
+/**
+ * The Android 16 (API 36) calls, in their own class so older phones never load them. Checked
+ * against the android-36 platform jar: Notification.ProgressStyle (setProgressSegments,
+ * setProgress), Notification.Builder.setShortCriticalText, Notification.hasPromotableCharacteristics,
+ * NotificationManager.canPostPromotedNotifications. The promotion request has no constant in that
+ * jar: it is the extra Android documents as Notification.EXTRA_REQUEST_PROMOTED_ONGOING, written
+ * here by its key. The manifest declares android.permission.POST_PROMOTED_NOTIFICATIONS (a normal
+ * permission, no dialog).
+ */
+internal object LiveUpdate {
+    private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
 
-        fun style(builder: Notification.Builder, view: ChargeLiveView) {
-            val style = Notification.ProgressStyle()
-                .setProgressSegments(view.segments.map { Notification.ProgressStyle.Segment(it) })
-                .setProgress(view.percent)
-            builder.setStyle(style)
-                .setShortCriticalText(view.chip)
-                .addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
-        }
+    fun style(builder: Notification.Builder, view: ChargeLiveView) {
+        val style = Notification.ProgressStyle()
+            .setProgressSegments(view.segments.map { Notification.ProgressStyle.Segment(it) })
+            .setProgress(view.percent)
+        promote(builder.setStyle(style), view.chip)
+    }
 
-        fun describe(manager: NotificationManager, notification: Notification): String {
-            val allowed = manager.canPostPromotedNotifications()
-            val fits = notification.hasPromotableCharacteristics()
-            return " (Live Update: ${if (allowed) "allowed" else "turned off for Ruta in Android settings"}, " +
-                "${if (fits) "can be promoted" else "does not meet Android's rules for promotion"})"
-        }
+    /** Asks for the status-bar chip with [chip] as its text. */
+    fun promote(builder: Notification.Builder, chip: String) {
+        builder.setShortCriticalText(chip).addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+    }
+
+    fun describe(manager: NotificationManager, notification: Notification): String {
+        val allowed = manager.canPostPromotedNotifications()
+        val fits = notification.hasPromotableCharacteristics()
+        return " (Live Update: ${if (allowed) "allowed" else "turned off for Ruta in Android settings"}, " +
+            "${if (fits) "can be promoted" else "does not meet Android's rules for promotion"})"
     }
 }

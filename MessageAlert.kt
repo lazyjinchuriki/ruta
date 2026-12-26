@@ -10,12 +10,37 @@ package dev.codesurgen.ruta
  * "Message popup" is on ([text] is null otherwise). Pure Kotlin (host tests); PhoneBridge extracts
  * the notice and ScooterConnection drives [MessageAlerter] and [MessagePopup].
  */
-data class MessageNotice(val app: String, val sender: String, val text: String? = null) {
+data class MessageNotice(
+    val app: String, val sender: String, val text: String? = null,
+    /** The notification to answer with [QuickReply]; null when it cannot be answered (a group, no reply action, switch off). */
+    val replyKey: String? = null
+) {
     /** What 0x0305 carries for the names alone: both fields ASCII-folded and cut to 14 characters. */
     val meta: MusicMeta get() = MusicMeta(app, sender)
 
     /** Never the sender or the text: a notice that ends up in a log line or an exception names only the app. */
     override fun toString(): String = "MessageNotice($app)"
+}
+
+/**
+ * "Reply when I reject" (More › Alerts, opt-in, default off): rejecting a message popup answers that
+ * chat with [TEXT] through the messenger's own reply action. Only ever after that press, only
+ * one-to-one chats, at most once per chat and [minGapMs]. Pure Kotlin (host tests).
+ */
+class QuickReply(private val minGapMs: Long = 30 * 60_000L, private val settleMs: Long = 10_000L) {
+    private val sentAt = LinkedHashMap<String, Long>()
+
+    fun allowed(key: String, now: Long): Boolean = sentAt[key]?.let { now - it >= minGapMs } ?: true
+
+    fun sent(key: String, now: Long) {
+        sentAt.remove(key); sentAt[key] = now
+        if (sentAt.size > 50) sentAt.remove(sentAt.keys.first())
+    }
+
+    /** The messenger re-posts its notification with our own reply in it: not a new message. */
+    fun settling(key: String, now: Long): Boolean = sentAt[key]?.let { now - it < settleMs } ?: false
+
+    companion object { const val TEXT = "I'm riding right now, I'll reply later." }
 }
 
 object MessageAlerts {

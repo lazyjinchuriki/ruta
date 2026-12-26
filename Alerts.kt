@@ -32,10 +32,16 @@ enum class AlertKind {
     MESSAGE_TEXT,
     /** A new message shows as the cluster's incoming-call popup; accept reads it aloud ([MessagePopup]). */
     MESSAGE_POPUP,
+    /** Rejecting that popup answers the chat with a fixed text ([QuickReply]). */
+    MESSAGE_REPLY,
     /** No alert either: play/pause pressed twice on the handlebar opens the phone's assistant ([DoublePress]). */
     ASSISTANT_GESTURE,
     /** "Live charging status": the ongoing notification of [ChargeLive] while the scooter charges, not an alert of this file. */
-    CHARGE_LIVE
+    CHARGE_LIVE,
+    /** "Live status while connected": the link notification as a status-bar chip (RideService). */
+    RIDE_LIVE,
+    /** "Connect with Ruta closed" ([AutoLink]). */
+    AUTO_LINK
 }
 
 /**
@@ -60,6 +66,7 @@ object Alerts {
     private const val ID_RANGE = 7101
     private const val ID_CHARGE = 7102
     private const val ID_STOPPED = 7103
+    private const val ID_NEARBY = 7104
 
     /**
      * In-app echo of every alert (one short line). MainActivity sets it and shows a snackbar while
@@ -70,13 +77,13 @@ object Alerts {
     // ------------------------------------------------------------------ settings
 
     /**
-     * The switch for [kind]. Defaults: on, except charging stopped, the message text on the display and
-     * the message popup ([OFF_BY_DEFAULT]). Upstream has "show who messaged" off; this fork's rider asked for it.
+     * The switch for [kind]. Defaults: on, except charging stopped, the message text, popup and reply, and
+     * connecting with Ruta closed ([OFF_BY_DEFAULT]). Upstream has "show who messaged" off; this fork's rider asked for it.
      */
     fun enabled(context: Context, kind: AlertKind): Boolean = prefs(context).getBoolean(key(kind), kind !in OFF_BY_DEFAULT)
 
     private val OFF_BY_DEFAULT = setOf(
-        AlertKind.CHARGE_STOPPED, AlertKind.MESSAGE_TEXT, AlertKind.MESSAGE_POPUP
+        AlertKind.CHARGE_STOPPED, AlertKind.MESSAGE_TEXT, AlertKind.MESSAGE_POPUP, AlertKind.MESSAGE_REPLY, AlertKind.AUTO_LINK
     )
 
     fun setEnabled(context: Context, kind: AlertKind, on: Boolean) {
@@ -120,6 +127,9 @@ object Alerts {
         post(context, ID_STOPPED, AlertText.chargeStopped(percent))
     }
 
+    /** Android refused to connect with Ruta closed ([AutoLink]): a tap opens Ruta, which then connects. */
+    fun scooterNearby(context: Context) = post(context, ID_NEARBY, AlertMessage("Scooter nearby", "Tap to connect", "Scooter nearby"))
+
     /** Removes [kind]'s posted notification, if any (e.g. "Charging stopped" once charging resumes). */
     fun clear(context: Context, kind: AlertKind) {
         val id = when (kind) {
@@ -127,7 +137,7 @@ object Alerts {
             AlertKind.CHARGE_TARGET -> ID_CHARGE
             AlertKind.CHARGE_STOPPED -> ID_STOPPED
             AlertKind.PARKING, AlertKind.MESSAGE_SENDER, AlertKind.MESSAGE_OVER_MUSIC, AlertKind.MESSAGE_TEXT, AlertKind.MESSAGE_POPUP,
-            AlertKind.ASSISTANT_GESTURE, AlertKind.CHARGE_LIVE -> return
+            AlertKind.MESSAGE_REPLY, AlertKind.ASSISTANT_GESTURE, AlertKind.CHARGE_LIVE, AlertKind.RIDE_LIVE, AlertKind.AUTO_LINK -> return
         }
         runCatching { manager(context)?.cancel(id) }
     }
@@ -219,6 +229,9 @@ object Alerts {
         AlertKind.MESSAGE_POPUP -> "alert_message_popup"
         AlertKind.ASSISTANT_GESTURE -> "assistant_gesture"
         AlertKind.CHARGE_LIVE -> "charge_live"
+        AlertKind.MESSAGE_REPLY -> "alert_message_reply"
+        AlertKind.RIDE_LIVE -> "ride_live"
+        AlertKind.AUTO_LINK -> "auto_link"
     }
 
     private fun label(kind: AlertKind): String = when (kind) {
@@ -232,6 +245,9 @@ object Alerts {
         AlertKind.MESSAGE_POPUP -> "message popup"
         AlertKind.ASSISTANT_GESTURE -> "assistant on double play/pause"
         AlertKind.CHARGE_LIVE -> "live charging status"
+        AlertKind.MESSAGE_REPLY -> "reply when a message popup is rejected"
+        AlertKind.RIDE_LIVE -> "live status while connected"
+        AlertKind.AUTO_LINK -> "connect with Ruta closed"
     }
 
     private fun snap(percent: Int): Int = TARGETS.minByOrNull { kotlin.math.abs(it - percent) } ?: DEFAULT_TARGET

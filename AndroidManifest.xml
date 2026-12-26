@@ -22,6 +22,8 @@
     <!-- Live charging status as an Android 16+ Live Update (ChargeLive.kt). A normal permission: no
          dialog; the user can still turn Live Updates off for Ruta in Android settings. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
+    <!-- "Connect with Ruta closed" (AutoLink.kt): Android forgets the scan at a reboot. No dialog. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- Calls on the TFT: incoming number, caller name, accept/reject from the handlebar.
          SMS permissions are deliberately absent (counts come from the notification listener). -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
@@ -79,6 +81,20 @@
                 <action android:name="android.service.notification.NotificationListenerService"/>
             </intent-filter>
         </service>
+
+        <!-- "Connect with Ruta closed": its own scan result and alarm, reboot and app update. -->
+        <receiver android:name="dev.codesurgen.ruta.AutoLinkReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+        <!-- Earbuds connected. Exported: the Bluetooth app sends it; only the system may send this action. -->
+        <receiver android:name="dev.codesurgen.ruta.HeadsetReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED"/>
+            </intent-filter>
+        </receiver>
 
         <!-- Home-screen widget "Scooter status" (Widget.kt). Exported so the launcher's widget host can
              send it APPWIDGET_UPDATE; it reads no extras from the intent and only redraws what Ruta

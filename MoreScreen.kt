@@ -123,7 +123,14 @@ class MoreScreen(private val host: Host) : Screen {
     private val messagePopupSwitch = alertSwitch(AlertKind.MESSAGE_POPUP, "Message popup", "Accept reads it aloud", "notifications",
         "A new message shows like an incoming call for ${MessagePopups.SHOW_MS / 1000} s: accept reads it aloud in your earbuds, reject closes it. " +
             "Never during a call or within ${MessagePopups.NEAR_TURN_M} m of a turn; at most one every ${MessagePopups.MIN_GAP_MS / 60_000} min")
-    private val messageOptions = listOf(messageMusicSwitch, messageTextSwitch, messagePopupSwitch)
+    private val messageReplySwitch = alertSwitch(AlertKind.MESSAGE_REPLY, "Reply when I reject", "Needs the popup", "chat",
+        "Rejecting a message popup sends \"${QuickReply.TEXT}\" to that person. Never to groups, at most once per chat every 30 min")
+    private val messageOptions = listOf(messageMusicSwitch, messageTextSwitch, messagePopupSwitch, messageReplySwitch)
+    private val rideLiveSwitch = alertSwitch(AlertKind.RIDE_LIVE, "Live status while connected", "Range or charge", "speed",
+        "Shows the range while riding, else the charge, in the status bar. A Live Update on Android 16 and later")
+    private val autoLinkSwitch = alertSwitch(AlertKind.AUTO_LINK, "Connect with Ruta closed", "When the scooter is near", "bluetooth_searching",
+        "Android watches for your scooter and Ruta connects without being opened. It lets go after 5 min if the scooter is off. " +
+            "Set Ruta's battery use to Unrestricted. My VIDA can't connect at the same time")
     private val assistantSwitch = alertSwitch(AlertKind.ASSISTANT_GESTURE, "Assistant from the handlebar", "Press its button twice", "headphones",
         "Play/pause twice within about a second opens the phone's assistant in your earbuds. Diagnostics, Teach assistant button picks another press")
     private val targetGroup = ButtonGroup(
@@ -178,11 +185,14 @@ class MoreScreen(private val host: Host) : Screen {
         alerts.addView(ChargeAlertBlock())
         alerts.addView(stoppedAlert)
         alerts.addView(liveSwitch)
+        alerts.addView(rideLiveSwitch)
+        alerts.addView(autoLinkSwitch)
         alerts.addView(parkingSwitch)
         alerts.addView(messageSwitch)
         alerts.addView(messageMusicSwitch)
         alerts.addView(messageTextSwitch)
         alerts.addView(messagePopupSwitch)
+        alerts.addView(messageReplySwitch)
         alerts.addView(assistantSwitch)
         page.add(alerts, 0)
 
@@ -493,6 +503,8 @@ class MoreScreen(private val host: Host) : Screen {
             if (kind == AlertKind.PARKING && !on) Parking.forget(ctx)
             // "Live charging status" follows its switch at once, mid-charge too (it posts nothing in demo mode).
             if (kind == AlertKind.CHARGE_LIVE) ChargeLive.update(ctx)
+            // Off ends the watch now; on takes effect when Ruta leaves the screen.
+            if (kind == AlertKind.AUTO_LINK) AutoLink.refresh(ctx)
             main.haptic(HapticFeedbackConstants.CLOCK_TICK)
             renderAlerts(force = true)
         }.apply { tooltipText = tip }
@@ -533,10 +545,13 @@ class MoreScreen(private val host: Host) : Screen {
         val messageMusic = Alerts.enabled(ctx, AlertKind.MESSAGE_OVER_MUSIC)
         val messageText = Alerts.enabled(ctx, AlertKind.MESSAGE_TEXT)
         val messagePopup = Alerts.enabled(ctx, AlertKind.MESSAGE_POPUP)
+        val messageReply = Alerts.enabled(ctx, AlertKind.MESSAGE_REPLY)
+        val rideLive = Alerts.enabled(ctx, AlertKind.RIDE_LIVE)
+        val autoLink = Alerts.enabled(ctx, AlertKind.AUTO_LINK)
         val assistant = Alerts.enabled(ctx, AlertKind.ASSISTANT_GESTURE)
         val target = Alerts.chargeTarget(ctx)
         val demo = host.demoActive
-        val key = listOf(range, charge, stopped, live, parking, messages, messageMusic, messageText, messagePopup, assistant, target, alertAccess, notificationsBlocked, demo)
+        val key = listOf(range, charge, stopped, live, parking, messages, messageMusic, messageText, messagePopup, messageReply, rideLive, autoLink, assistant, target, alertAccess, notificationsBlocked, demo)
         if (key == alertsKey) return
         alertsKey = key
         rangeAlert.checked = range
@@ -550,6 +565,10 @@ class MoreScreen(private val host: Host) : Screen {
         messagePopupSwitch.checked = messagePopup
         // The options keep their setting but do nothing (and cannot be changed) while "Show who messaged" is off.
         messageOptions.forEach { it.isEnabled = messages }
+        messageReplySwitch.checked = messageReply
+        messageReplySwitch.isEnabled = messages && messagePopup
+        rideLiveSwitch.checked = rideLive
+        autoLinkSwitch.checked = autoLink
         assistantSwitch.checked = assistant
         targetGroup.select(Alerts.TARGETS.indexOf(target).coerceAtLeast(0))
         // The target matters to both charge switches ("Notify at", "Before 80 %").

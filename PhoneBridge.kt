@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.RemoteInput
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -775,7 +776,7 @@ object PhoneBridge {
 
     fun notificationRemoved(service: NotificationListenerService, sbn: StatusBarNotification) = Ui.run {
         if (callNotification?.first == sbn.key) callNotification = null
-        messageStamps.remove(sbn.key)
+        messageStamps.remove(sbn.key); replyActions.remove(sbn.key)
         if (countable(service, sbn) != null) recount(service)
     }
 
@@ -854,7 +855,7 @@ object PhoneBridge {
         val previous = messageStamps.put(sbn.key, stamp)
         if (previous != null && stamp <= previous) return
         if (System.currentTimeMillis() - stamp > MESSAGE_FRESH_MS) return
-        if (messageListeners.isEmpty()) return
+        if (messageListeners.isEmpty() || quickReplies.settling(sbn.key, SystemClock.elapsedRealtime())) return
         val extras = notification.extras
         val label = runCatching { service.packageManager.let { pm -> pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } }.getOrNull()
         val notice = MessageAlerts.notice(
@@ -863,8 +864,44 @@ object PhoneBridge {
             conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
             group = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false),
             text = if (wantsMessageText(service)) messageText(sbn) else null
-        )
+        ).copy(replyKey = rememberReply(service, sbn))
         messageListeners.toList().forEach { it(notice) }
+    }
+
+    private val quickReplies = QuickReply()
+    /** The messengers' own reply actions, newest last, by notification key; kept only while that switch is on. */
+    private val replyActions = object : LinkedHashMap<String, Notification.Action>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Notification.Action>?) = size > 10
+    }
+
+    /** Keeps the reply action of a one-to-one chat; null when there is none, for a group, or with the switch off. */
+    private fun rememberReply(context: Context, sbn: StatusBarNotification): String? {
+        replyActions.remove(sbn.key)
+        if (Demo.active || !Alerts.enabled(context, AlertKind.MESSAGE_REPLY)) return null
+        val notification = sbn.notification
+        val extras = notification.extras
+        if (extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false) || !extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE).isNullOrBlank()) return null
+        val actions = notification.actions.orEmpty().toList() + Notification.WearableExtender(notification).actions
+        val typed = actions.filter { action -> action?.actionIntent != null && action.remoteInputs.orEmpty().any { it.allowFreeFormInput } }
+        val reply = typed.firstOrNull { it.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY } ?: typed.singleOrNull() ?: return null
+        replyActions[sbn.key] = reply
+        return sbn.key
+    }
+
+    /** Sends [QuickReply.TEXT] to the chat of notification [key]; false when it is gone or was answered lately. */
+    fun quickReply(key: String): Boolean {
+        val ctx = app ?: return false
+        val now = SystemClock.elapsedRealtime()
+        val action = replyActions[key] ?: return false
+        if (!quickReplies.allowed(key, now)) { log("Quick reply not sent: this chat got one lately"); return false }
+        return runCatching {
+            val inputs = action.remoteInputs
+            val results = Bundle().apply { inputs.filter { it.allowFreeFormInput }.forEach { putCharSequence(it.resultKey, QuickReply.TEXT) } }
+            val intent = Intent()
+            RemoteInput.addResultsToIntent(inputs, intent, results)
+            action.actionIntent.send(ctx, 0, intent)
+            quickReplies.sent(key, now)
+        }.onFailure { log("Quick reply not sent: ${it.javaClass.simpleName}") }.isSuccess
     }
 
     /** The rider asked for the message itself: on the display's second line, or read aloud from the popup. */

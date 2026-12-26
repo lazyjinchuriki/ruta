@@ -214,7 +214,9 @@ private fun permissions(root: File) {
         "INTERNET", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "FOREGROUND_SERVICE_LOCATION",
         "POST_NOTIFICATIONS", "READ_PHONE_STATE", "READ_CALL_LOG", "READ_CONTACTS", "ANSWER_PHONE_CALLS",
         // Normal permission (no dialog): the live charging status may be an Android 16+ Live Update (ChargeLive.kt).
-        "POST_PROMOTED_NOTIFICATIONS"
+        "POST_PROMOTED_NOTIFICATIONS",
+        // Normal permission: "Connect with Ruta closed" starts watching again after a reboot (AutoLink.kt).
+        "RECEIVE_BOOT_COMPLETED"
     )
     check(found == expected) { "permissions changed: added ${found - expected}, removed ${expected - found}" }
 }

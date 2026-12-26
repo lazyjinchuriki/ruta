@@ -37,6 +37,7 @@ PERMISSIONS = [
     "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "FOREGROUND_SERVICE_LOCATION",
     "POST_NOTIFICATIONS", "READ_PHONE_STATE", "READ_CALL_LOG", "READ_CONTACTS", "ANSWER_PHONE_CALLS", "INTERNET",
     "POST_PROMOTED_NOTIFICATIONS",   # live charging status as an Android 16+ Live Update (ChargeLive.kt)
+    "RECEIVE_BOOT_COMPLETED",   # "Connect with Ruta closed" (AutoLink.kt)
 ]
 # Play Protect blocks sideloads with these; SMS counts come from the notification listener instead.
 BLOCKED_PERMISSIONS = ["BIND_ACCESSIBILITY_SERVICE", "RECEIVE_SMS", "READ_SMS"]
@@ -95,6 +96,12 @@ WIDGET_LAYOUTS = ["layout/widget_scooter", "layout/widget_scooter_small", "layou
 WIDGET_IDS = ["id/widget_percent", "id/widget_state", "id/widget_range", "id/widget_updated", "id/widget_line"]
 WIDGET_COLORS = ["color/widget_surface", "color/widget_on_surface", "color/widget_on_surface_variant", "color/widget_primary"]
 WIDGET_UPDATE_ACTION = "android.appwidget.action.APPWIDGET_UPDATE"
+# name: (exported, actions)
+RECEIVERS = {
+    WIDGET_RECEIVER: (True, [WIDGET_UPDATE_ACTION]),
+    "AutoLinkReceiver": (False, ["android.intent.action.BOOT_COMPLETED", "android.intent.action.MY_PACKAGE_REPLACED"]),
+    "HeadsetReceiver": (True, ["android.bluetooth.device.action.ACL_CONNECTED"]),
+}
 WIDGET_META = "android.appwidget.provider"
 ANDROID_COLOR = "@0x0106"               # prefix of a framework colour reference (system_accent*/neutral*)
 # Expected signing certificate (SHA-256): the Ruta release key, so every published APK upgrades the
@@ -232,14 +239,20 @@ def main():
     types = [int(v, 16) for v in re.findall(r"foregroundServiceType\(0x[0-9a-f]+\)=\(type 0x11\)0x([0-9a-f]+)", manifest)]
     expect(any(t & FGS_CONNECTED_DEVICE and t & FGS_LOCATION for t in types),
            f"RideService foregroundServiceType must be connectedDevice|location (found {[hex(t) for t in types]})")
-    # The widget: exactly one receiver, exported for the launcher's APPWIDGET_UPDATE and nothing else.
-    receivers = manifest.split("E: receiver")[1:]
-    if expect(len(receivers) == 1, f"{len(receivers)} receivers in the manifest, expected only the widget"):
-        receiver = re.split(r"\n\s+E: (?:service|activity|receiver|provider)\b", receivers[0])[0]
-        expect(f'"{CODE_PACKAGE}.{WIDGET_RECEIVER}"' in receiver, f"the receiver is not {WIDGET_RECEIVER}")
-        actions = re.findall(r'E: action[^\n]*\n\s+A: android:name\([^)]*\)="([^"]+)"', receiver)
-        expect(actions == [WIDGET_UPDATE_ACTION], f"widget receiver actions {actions}, expected only {WIDGET_UPDATE_ACTION}")
-        expect(f'"{WIDGET_META}"' in receiver, f"widget receiver has no {WIDGET_META} meta-data")
+    # Receivers: exactly these, each with exactly these actions; only the ones the system calls from outside are exported.
+    receivers = {}
+    for part in manifest.split("E: receiver")[1:]:
+        part = re.split(r"\n\s+E: (?:service|activity|receiver|provider)\b", part)[0]
+        name = re.search(r'A: android:name\([^)]*\)="([^"]+)"', part).group(1)
+        receivers[name.rsplit(".", 1)[1]] = part
+    expect(set(receivers) == set(RECEIVERS), f"receivers {sorted(receivers)}, expected {sorted(RECEIVERS)}")
+    for name, (exported, wanted) in RECEIVERS.items():
+        part = receivers.get(name, "")
+        actions = re.findall(r'E: action[^\n]*\n\s+A: android:name\([^)]*\)="([^"]+)"', part)
+        expect(actions == wanted, f"{name} actions {actions}, expected {wanted}")
+        value = re.search(r"A: android:exported\([^)]*\)=\(type 0x12\)0x([0-9a-f]+)", part)
+        expect(value is not None and (int(value.group(1), 16) != 0) == exported, f"{name} must be exported={exported}")
+    expect(f'"{WIDGET_META}"' in receivers.get(WIDGET_RECEIVER, ""), f"widget receiver has no {WIDGET_META} meta-data")
     for word in ("com.hero", "appComponentFactory", "AppCompat", "androidx", "E: provider",
                  "requiredSplitTypes", "isSplitRequired", "com.android.vending.splits", "VidaApplication"):
         expect(word not in manifest, f"unexpected manifest content: {word}")

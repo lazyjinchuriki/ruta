@@ -165,7 +165,7 @@ class MainActivity : Activity(), Host {
     private var renderPosted = false
     private val renderTask = Runnable { renderPosted = false; render() }
     // The ride notification's Disconnect is a rider's disconnect: Bluetooth turning on again must not reconnect.
-    private val stopHandle: () -> Unit = { userDisconnected = true; if (::current.isInitialized) current.disconnect() }
+    private val stopHandle: () -> Unit = { userDisconnected = true; AutoLink.end = LinkEnd.USER; if (::current.isInitialized) current.disconnect() }
     /** The link dropped by itself and is being retried: the reconnect is quiet (no "Scooter connected"). */
     private var linkWasLost = false
     private val bluetoothReceiver = object : BroadcastReceiver() {
@@ -187,6 +187,8 @@ class MainActivity : Activity(), Host {
 
     // Automatic connection to the active scooter (launch, Bluetooth on)
     private var autoConnectPending = false
+    /** [HeadlessLink] was released for this screen in onStart; onResume makes sure a link replaced it. */
+    private var tookOver = false
     /** The current attempt was started automatically: a failure gets a calm message. */
     private var autoAttempt = false
     /** The rider disconnected by hand: Bluetooth turning on again does not reconnect. */
@@ -357,6 +359,11 @@ class MainActivity : Activity(), Host {
     override fun onStart() {
         super.onStart()
         visible = true
+        AutoLink.appVisible = true
+        AutoLink.clearPause(this)
+        AutoLink.refresh(this)
+        // Linked while Ruta was closed: this screen takes the link over.
+        if (HeadlessLink.active) { HeadlessLink.release(); tookOver = true; userDisconnected = false; autoConnectPending = true }
         // Bluetooth toggled from quick settings does not resume the activity.
         val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(bluetoothReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -380,6 +387,11 @@ class MainActivity : Activity(), Host {
         if (hasLocation()) RideService.refresh(this)
         refreshScooters()
         if (autoConnectPending) { autoConnectPending = false; autoConnect("Ruta opened") }
+        if (tookOver) {
+            tookOver = false
+            // Nothing replaced the link that ran while Ruta was closed: its service must not stay behind.
+            if (current.phase == LinkPhase.IDLE && !current.reconnecting && pendingConnect == null) onEnded(linkLost = false)
+        }
         render()
     }
 
@@ -389,6 +401,8 @@ class MainActivity : Activity(), Host {
         runCatching { unregisterReceiver(bluetoothReceiver) }
         foreground()?.let { (name, screen) -> screenCall(name, "hide", Unit) { screen.onHide() } }
         PhoneBridge.stop(this)
+        AutoLink.appVisible = false
+        AutoLink.refresh(this)
         super.onStop()
     }
 
@@ -486,7 +500,7 @@ class MainActivity : Activity(), Host {
         iqube?.disconnect(showStatus = false)
         PhoneBridge.stop(iqubeOwner)
         if (::adapter.isInitialized) connection.close()
-        NavBridge.stop()
+        if (!HeadlessLink.active) NavBridge.stop()
         handler.removeCallbacksAndMessages(null)
         ui.cancel()
         super.onDestroy()
@@ -1075,6 +1089,7 @@ class MainActivity : Activity(), Host {
         telemetry.useScooter(Scooters.find(this, mac)?.ref ?: ScooterRef(PairingRules.normalizeMac(mac) ?: mac, Brand.HERO_VIDA))
         ui.launch(io) { runCatching { telemetry.newSession(session) } }
         lastError = null
+        AutoLink.end = null
         current.connect(mac, pin = null)
         RideInputs.link(current.phase)
         if (current.phase != LinkPhase.IDLE) startRideService()
@@ -1498,6 +1513,7 @@ class MainActivity : Activity(), Host {
         if (demoBlocks()) return
         autoAttempt = false
         userDisconnected = true // Cancelled by the rider: Bluetooth turning on again does not reconnect.
+        AutoLink.end = LinkEnd.USER
         val retrying = current.reconnecting
         current.disconnect(showStatus = false) // Also stops answering a pairing request.
         RideInputs.link(current.phase)
@@ -1517,6 +1533,7 @@ class MainActivity : Activity(), Host {
         if (demoBlocks()) return
         autoAttempt = false
         userDisconnected = true
+        AutoLink.end = LinkEnd.USER
         current.disconnect()
         RideInputs.link(current.phase)
         render()
@@ -2467,8 +2484,10 @@ class MainActivity : Activity(), Host {
 
     private fun tick() {
         // Ride tracking samples the link phase; feed it even while Ruta is in the background.
-        RideInputs.link(current.phase)
-        if (current.phase == LinkPhase.READY) RideInputs.range(scooterRangeKm())
+        if (!HeadlessLink.active) {
+            RideInputs.link(current.phase)
+            if (current.phase == LinkPhase.READY) RideInputs.range(scooterRangeKm())
+        }
         if (Demo.active) { Demo.update(); saveDemoCharge() }
         if (!visible) return
         render()

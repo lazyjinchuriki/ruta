@@ -36,7 +36,8 @@ import java.util.UUID
  */
 @SuppressLint("MissingPermission") // Entry points check BLUETOOTH_CONNECT first.
 class ScooterConnection(
-    private val activity: Activity,
+    /** The activity when there is one (it can ask for Bluetooth access); any context for [HeadlessLink]. */
+    private val context: Context,
     private val status: (String) -> Unit,
     private val log: (String) -> Unit,
     private val received: (Reading) -> Unit,
@@ -50,7 +51,7 @@ class ScooterConnection(
      */
     private val ended: (linkLost: Boolean) -> Unit
 ) {
-    private val app: Context = activity.applicationContext
+    private val app: Context = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val manager = app.getSystemService(BluetoothManager::class.java)
     private val prefs = app.getSharedPreferences("companion", Context.MODE_PRIVATE)
@@ -216,7 +217,7 @@ class ScooterConnection(
 
     fun permissions(): Array<String> = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyArray()
 
-    private fun permitted() = permissions().all { activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+    private fun permitted() = permissions().all { app.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
     /** Bonded Hero scooters (name starts with HMC, [BrandRegistry.bondedBrand]), as name to address. */
     fun bondedScooters(): List<Pair<String, String>> {
@@ -231,7 +232,7 @@ class ScooterConnection(
     fun connect(mac: String) {
         if (phase != LinkPhase.IDLE) return
         if (!Regex("(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}").matches(mac)) { status("Enter a valid scooter Bluetooth address."); return }
-        if (!permitted()) { activity.requestPermissions(permissions(), 41); return }
+        if (!permitted()) { (context as? Activity)?.requestPermissions(permissions(), 41) ?: status("Bluetooth access is not allowed."); return }
         val adapter = manager?.adapter
         if (adapter == null || !adapter.isEnabled) { status("Turn on Bluetooth, then connect again."); return }
         stopReconnecting()
@@ -993,7 +994,11 @@ class ScooterConnection(
             when (pressed?.press) {
                 null, MessagePopup.Press.NONE -> null
                 MessagePopup.Press.LATE -> "message popup already gone"
-                MessagePopup.Press.DISMISSED -> { sendPhoneStatus(); "message popup dismissed" }
+                MessagePopup.Press.DISMISSED -> {
+                    sendPhoneStatus()
+                    val key = notice?.replyKey?.takeIf { Alerts.enabled(app, AlertKind.MESSAGE_REPLY) }
+                    if (key != null && PhoneBridge.quickReply(key)) "message popup dismissed, quick reply sent" else "message popup dismissed"
+                }
                 MessagePopup.Press.READ -> {
                     sendPhoneStatus()
                     if (notice != null && MessageSpeaker.speak(app, MessageAlerts.spoken(notice))) "message read aloud" else "message popup dismissed (not read aloud)"

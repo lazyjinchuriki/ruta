@@ -53,6 +53,7 @@ class RideService : Service() {
         Alerts.ensureChannel(this)
         ChargeLive.ensureChannel(this)
         ChargeLive.reset(this) // One left by a process that was killed while charging.
+        AutoLink.refresh(this) // A link is starting: nothing to watch for.
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -64,10 +65,16 @@ class RideService : Service() {
             RideLive.addListener(onLive)
             tracker = RideTracker(this).also { it.start() }
         }
+        if (intent?.action == ACTION_AUTO && !HeadlessLink.start(this)) stopSelf()
         return START_NOT_STICKY
     }
 
-    override fun onTaskRemoved(rootIntent: Intent?) { RideRuntime.stopConnection?.invoke(); stopSelf() }
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (HeadlessLink.active) return // Not the swiped screen's link.
+        RideRuntime.stopConnection?.invoke()
+        AutoLink.end = LinkEnd.CLOSED // Swiped away, not disconnected: "Connect with Ruta closed" may go on.
+        stopSelf()
+    }
 
     override fun onDestroy() {
         RideLive.removeListener(onLive)
@@ -78,6 +85,7 @@ class RideService : Service() {
         tracker = null
         running = false
         hasLocationType = false
+        AutoLink.linkOver(this, HeadlessLink.used)
         super.onDestroy()
     }
 
@@ -135,8 +143,8 @@ class RideService : Service() {
         runCatching { Widget.update(this, state) }
     }
 
-    /** What the notification shows: a one-line state ([title]), detail ([text]) and a state glyph ([icon], drawable name). */
-    private data class Content(val title: String, val text: String, val icon: String)
+    /** What the notification shows: a one-line state ([title]), detail ([text]) and a state glyph ([icon], drawable name); [chip]: status-bar text of the live status, null = a plain notification. */
+    private data class Content(val title: String, val text: String, val icon: String, val chip: String? = null)
 
     private fun notification(content: Content): Notification {
         shown = content
@@ -156,7 +164,20 @@ class RideService : Service() {
                     runCatching { setColor(getColor(android.R.color.system_accent1_300)) }
                 }
             }
-            .addAction(Notification.Action.Builder(stopIcon, "Disconnect", stop).build()).build()
+            .addAction(Notification.Action.Builder(stopIcon, "Disconnect", stop).build())
+            .apply { if (Build.VERSION.SDK_INT >= 36 && content.chip != null) runCatching { LiveUpdate.promote(this, content.chip) } }
+            .build()
+    }
+
+    /**
+     * "Live status while connected": the range left while riding, else the charge, in the status-bar
+     * chip (Android 16+ Live Update; phone makers show it their own way). Not while charging: that is
+     * [ChargeLive]'s, and not without a link.
+     */
+    private fun chip(state: RideState): String? {
+        if (state.link != LinkPhase.READY || state.charging != null || !Alerts.enabled(this, AlertKind.RIDE_LIVE)) return null
+        val range = state.range?.takeIf { state.riding }?.let { "${number(it.km, 0)} km" }
+        return range ?: state.socPercent?.let { "${percent(it)}%" }
     }
 
     /** A res/drawable by name (build.sh generates no R class); 0 when absent. */
@@ -185,7 +206,7 @@ class RideService : Service() {
             else -> null
         }
         val charging = state.charging
-        return when {
+        val shown = when {
             state.riding -> Content(
                 "Riding · ${number(state.distanceM / 1000, 1)} km · ${minutes(state.durationS)}", battery, "ic_electric_moped_fill"
             )
@@ -207,6 +228,7 @@ class RideService : Service() {
                 "ic_notification"
             )
         }
+        return shown.copy(chip = chip(state))
     }
 
     private fun percent(value: Double): Int = floor(value).toInt().coerceIn(0, 100)
@@ -216,6 +238,8 @@ class RideService : Service() {
     companion object {
         /** Kept as the literal "STOP" that existing callers send. */
         const val ACTION_STOP = "STOP"
+        /** From [AutoLink]: start with [HeadlessLink] as the link. */
+        const val ACTION_AUTO = "AUTO"
         private const val ACTION_REFRESH = "REFRESH"
         private const val ID = 7001
         private const val CHANNEL = "vida_ride"
