@@ -189,11 +189,50 @@ Title in bytes 0–13, artist (or album) in bytes 14–27. Twenty-eight zero byt
 
 **Sender alert (Ruta's own reuse, opt-in).** With "Show who messaged" on, while no media is playing and
 no call is up, Ruta writes a new message's app as the title and its sender (contact or group name, or
-"New message"; never the text or a phone number) as the artist, in the same 28-byte layout, then
+"New message"; never a phone number) as the artist, in the same 28-byte layout, then
 restores the previous song frame (empty, or the paused track) after about 8 s, as soon as music starts
 or a call rings, or on the next handlebar play/pause, which it consumes. At most one alert per 10 s;
-messages in between collapse to the latest sender. `0x0304` is not changed for the alert; whether the
+of the messages in between only the latest shows itself. `0x0304` is not changed for the alert; whether the
 display shows `0x0305` text while no media session is active is still to be confirmed on a scooter.
+
+*Inbox.* Ruta keeps the last 5 senders of the ride, one entry per sender (forgotten after 30 min,
+when the switch goes off and when the link drops). While an alert shows, the handlebar's next / previous (`0x0306` music
+control 1 / 2) move to the newer / older one instead of skipping a track, wrapping around, and
+restart the 8 s; with more than one sender kept the title starts with the position, written
+`2of3 WhatsApp` because `/` is not in the character set these fields keep. Lines longer than the 8
+characters the VX2 Plus shows are sent as a scrolling 8-character window, like song titles.
+
+*Options, each off by default and not yet confirmed on a scooter.* "Also while music plays": the
+alert replaces the playing song's text for its 8 s and the song text is written again afterwards
+(`0x0304` keeps saying "playing"). "Show the message text": the artist field scrolls the sender
+followed by the first 60 characters of the message; the alert then stays for one pass through the
+line, at most 30 s. The text is read from the notification only while this or the popup option is
+on, and it is never logged.
+
+**Message popup (Ruta's own reuse, opt-in, not yet confirmed on a scooter).** The cluster draws its
+incoming-call popup from `0x0301` call state 1 and the `0x0302` text alone, with no call on the
+phone, and reports the handlebar's accept / reject in `0x0306` while it shows. With "Message popup"
+on, a new message is shown that way: call state incoming plus the sender (never the text) as caller
+text, for at most 8 s, then call state none. As during a real call, `0x0304` / `0x0305` are not
+written while the popup is up (the song text goes out again afterwards if it changed). Accept makes
+the phone read the message aloud (sender, then text) with its speech engine, reject closes the
+popup; neither is passed on as a call action.
+A real call in any state always comes first: none may be up to start a popup and one ends it at
+once, after which accept / reject are the call's again. A call that telephony does not report (an
+internet call in WhatsApp, Meet and the like, seen only as the phone's audio mode not being
+"normal") counts too: no popup, a popup that is up closes, and nothing is read aloud into it. No
+popup while the Popup test runs or
+while Maps is navigating with the next turn closer than 300 m (or at an unknown distance), and at
+most one per 2 minutes; a message that gets no popup uses the sender alert above.
+
+Ruta writes `0x0302` only when a call has a name or a number, and never clears it. So that a
+sender's name cannot stay in the field under a real call from a hidden number, such a call gets
+the caller text `Unknown` for as long as the last text written was a popup's (or a Popup test
+step's); a call with a name or number just writes its own.
+
+Still to be observed: how much of the 14-byte caller text the popup shows, whether the buzzer
+sounds, what the cluster draws when the state goes from incoming straight to none after an accept,
+and whether it keeps an old `0x0302` text at all once the call state was none.
 
 ### Handlebar buttons (0x0306), indications of 3 bytes
 

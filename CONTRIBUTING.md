@@ -155,6 +155,7 @@ the scooter display showed), not where it came from in someone else's code.
 | `Pairing.kt`, `PairingLogic.kt`, `SecureStore.kt` | Scan, bond with the saved PIN, saved scooters (PIN encrypted with an Android Keystore key) |
 | `MapsNavigation.kt`, `NavigationBridge.kt`, `NavCountdown.kt`, `RoadNames.kt` | Maps notification parsing, distance countdown, road names that fit the display |
 | `PhoneBridge.kt` | Media sessions, volume, calls, missed-call and message counts, headset |
+| `MessageAlert.kt`, `MessagePopup.kt`, `MessageSpeaker.kt` | "Show who messaged": sender names, the inbox on the music line, the call-style popup and reading a message aloud |
 | `BatteryAnalytics.kt`, `Range.kt`, `RideMath.kt`, `RideTracker.kt`, `RideService.kt`, `TelemetryStore.kt` | BMS decoding, range model, charge ETA and alerts, ride recording (foreground service), SQLite history and CSV export |
 | `RangeCheck.kt`, `Alerts.kt` | Range check against the Maps route; rider alerts |
 | `Parking.kt`, `ParkingRules.kt` | The remembered parked spot and when to save it |

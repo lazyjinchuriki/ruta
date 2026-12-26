@@ -99,6 +99,13 @@ data class PhoneAccess(
     ).joinToString { (what, ok) -> "$what ${if (ok) "on" else "off"}" }
 }
 
+/**
+ * A call has the phone's audio: every mode but NORMAL (ringtone, in call, in communication, call
+ * screening, the redirects). This is all an app can see of a WhatsApp, Meet or other internet call,
+ * which TelephonyManager does not report. False when the mode cannot be read.
+ */
+fun AudioManager.inCallMode(): Boolean = runCatching { mode != AudioManager.MODE_NORMAL }.getOrDefault(false)
+
 enum class MediaAction { PLAY_PAUSE, PLAY, PAUSE, NEXT, PREVIOUS, VOLUME_UP, VOLUME_DOWN, MUTE }
 enum class CallAction { ACCEPT, REJECT }
 
@@ -152,8 +159,9 @@ object PhoneBridge {
 
     /**
      * New-message listeners ("Show who messaged", [MessageAlerter]): called on the main thread with the
-     * app and sender of a message notification that is new (not a re-post), never its text. Names are
-     * read only while someone listens.
+     * app and sender of a message notification that is new (not a re-post). Its text comes along only
+     * while the rider has "Show the message text" or "Message popup" on (More > Alerts); otherwise it
+     * is never read. Names are read only while someone listens.
      */
     private val messageListeners = linkedSetOf<(MessageNotice) -> Unit>()
     fun addMessageListener(listener: (MessageNotice) -> Unit) { messageListeners += listener }
@@ -244,16 +252,52 @@ object PhoneBridge {
 
     private fun audio(): AudioManager? = app?.getSystemService(AudioManager::class.java)
 
+    /**
+     * A call of any kind has the phone's audio right now ([inCallMode]), read live: also true for
+     * internet calls (WhatsApp, Meet, ...), which [call] never shows. False while not running.
+     */
+    val callAudio: Boolean get() = audio()?.inCallMode() == true
+
+    /** AudioManager.OnModeChangedListener (31+); null when not registered. Android 11 has no such callback: poll [callAudio]. */
+    private var modeListener: Any? = null
+    private var callAudioLogged = false
+
+    private class ModeListener : AudioManager.OnModeChangedListener {
+        override fun onModeChanged(mode: Int) = Ui.run { onAudioMode(mode) }
+    }
+
+    /** Listeners hear about a call's audio starting or ending at once (a message being read aloud then stops). */
+    private fun onAudioMode(mode: Int) {
+        if (app == null) return
+        val busy = mode != AudioManager.MODE_NORMAL
+        if (busy != callAudioLogged) {
+            callAudioLogged = busy
+            log(if (busy) "Phone audio: a call has it (mode $mode)" else "Phone audio: no call")
+        }
+        changed()
+    }
+
     private fun registerAudio(ctx: Context) {
         // Volume settings are persisted to Settings.System; watching that URI catches every change.
         runCatching { ctx.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volumeObserver) }
         runCatching { audio()?.registerAudioDeviceCallback(deviceCallback, Ui.handler) }
+        callAudioLogged = false
+        if (Build.VERSION.SDK_INT >= 31) runCatching {
+            val listener = ModeListener()
+            audio()?.addOnModeChangedListener(ctx.mainExecutor, listener)
+            modeListener = listener
+        }
         refreshVolume(); refreshHeadset()
     }
 
     private fun unregisterAudio(ctx: Context) {
         runCatching { ctx.contentResolver.unregisterContentObserver(volumeObserver) }
         runCatching { ctx.getSystemService(AudioManager::class.java)?.unregisterAudioDeviceCallback(deviceCallback) }
+        val listener = modeListener
+        modeListener = null
+        if (Build.VERSION.SDK_INT >= 31 && listener != null) runCatching {
+            ctx.getSystemService(AudioManager::class.java)?.removeOnModeChangedListener(listener as AudioManager.OnModeChangedListener)
+        }
     }
 
     private fun refreshVolume() {
@@ -795,7 +839,8 @@ object PhoneBridge {
      * "Show who messaged": a message notification that is new (a newer stamp than this key had, and
      * from the last minute) goes to the message listeners as app + sender. Group summaries are
      * skipped (their child carries the sender). Reads only the title, the conversation title and
-     * the group flag, never EXTRA_TEXT or the messages' text. Only known messengers and the default
+     * the group flag; EXTRA_TEXT or the newest message's text only when [wantsMessageText] (two
+     * opt-in switches), and never into the log. Only known messengers and the default
      * SMS app: other apps' CATEGORY_MESSAGE titles are often content ("Rs 5,000 credited"), so they
      * only count.
      */
@@ -816,9 +861,23 @@ object PhoneBridge {
             pkg, label, pkg == sms,
             title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
             conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
-            group = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
+            group = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false),
+            text = if (wantsMessageText(service)) messageText(sbn) else null
         )
         messageListeners.toList().forEach { it(notice) }
+    }
+
+    /** The rider asked for the message itself: on the display's second line, or read aloud from the popup. */
+    private fun wantsMessageText(context: Context): Boolean =
+        !Demo.active && Alerts.enabled(context, AlertKind.MESSAGE_SENDER) &&
+            (Alerts.enabled(context, AlertKind.MESSAGE_TEXT) || Alerts.enabled(context, AlertKind.MESSAGE_POPUP))
+
+    /** The newest MessagingStyle message's text, else the notification text. */
+    @Suppress("DEPRECATION")
+    private fun messageText(sbn: StatusBarNotification): String? {
+        val extras = sbn.notification.extras
+        val newest = extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.mapNotNull { it as? Bundle }?.maxByOrNull { it.getLong("time", 0L) }
+        return newest?.getCharSequence("text")?.toString()?.takeIf { it.isNotBlank() } ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
     }
 
     /** How many calls/messages one notification stands for ("3 missed calls", MessagingStyle history, badge number). */

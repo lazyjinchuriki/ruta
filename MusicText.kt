@@ -87,6 +87,12 @@ object MusicText {
         return (loop + loop).substring(offset, offset + visible)
     }
 
+    /** How long one pass of [marquee] through [text] takes (rest, run, gap); 0 for text that fits. */
+    fun passMs(text: String, visible: Int = VISIBLE): Long {
+        val shown = displayed(text)
+        return if (shown.length <= visible) 0 else HOLD_MS + (shown.length + GAP.length) * STEP_MS
+    }
+
     /** Both lines of [meta] at [elapsedMs] ([marquee]); each scrolls on its own when it is too long. */
     fun scrolled(meta: MusicMeta, elapsedMs: Long): MusicMeta =
         if (!scrolls(meta.title) && !scrolls(meta.artist)) meta

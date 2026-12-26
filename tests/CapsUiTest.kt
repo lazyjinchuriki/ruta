@@ -50,6 +50,7 @@ private fun vidaUnchanged() {
     check(CapsUi.features(caps) == Feature.entries)
     check(Feature.entries.map { it.label } == listOf("Directions", "Music", "Calls", "Handlebar buttons", "Auto-connect"))
     check(CapsUi.messageAlerts(caps) && CapsUi.changePin(hero))
+    check(CapsUi.messageOptions(caps)) { "Hero: the inbox options (over music, text, popup) are offered" }
     // Onboarding: the PIN step is skipped only when Android is already paired (as before).
     check(CapsUi.skipsPin(hero, bonded = true) && !CapsUi.skipsPin(hero, bonded = false))
     // Navigate: the road cut exactly as before, for short, exact, long and padded names.
@@ -87,7 +88,7 @@ private fun vidaScreensReadCaps(root: File) {
     for (needle in listOf("CapsUi.previewRoad", "displaySetupSteps", "sendsNextTurn")) check(needle in navigate) { "NavigateScreen: $needle" }
     check("RoadNames.TFT_CHARS) + " !in navigate)
     val more = source("MoreScreen.kt")
-    for (needle in listOf("CapsUi.supports", "CapsUi.messageAlerts", "CapsUi.changePin", "CapsUi.usable", "caps.diagnostics")) check(needle in more) { "MoreScreen: $needle" }
+    for (needle in listOf("CapsUi.supports", "CapsUi.messageAlerts", "CapsUi.messageOptions", "CapsUi.changePin", "CapsUi.usable", "caps.diagnostics")) check(needle in more) { "MoreScreen: $needle" }
     val onboarding = source("Onboarding.kt")
     for (needle in listOf("CapsUi.skipsPin", "CapsUi.welcomeLine", "statusChip(candidate.chip)", "displaySetupSteps")) check(needle in onboarding) { "Onboarding: $needle" }
     // The scan row builds its chip only behind showsBrandChip, keeps the old trailing view (the bars), and puts
@@ -110,6 +111,7 @@ private fun onePackBrand() {
     // P2: music, calls, buttons and sender cards, but no directions yet (spec §0, C13); no PIN anywhere.
     check(CapsUi.features(caps) == listOf(Feature.MUSIC, Feature.CALLS, Feature.HANDLEBAR, Feature.AUTO_CONNECT))
     check(CapsUi.messageAlerts(caps) && !CapsUi.changePin(iq))
+    check(!CapsUi.messageOptions(caps)) { "iQube shows its own card: no song-line or popup options" }
     check(CapsUi.skipsPin(iq, bonded = false))
     check(CapsUi.previewRoad(caps, "  Riverside Garden Rd ") == "Riverside Garden Rd")
     check(CapsUi.unnamed(Brand.TVS_IQUBE) == "iQube scooter")

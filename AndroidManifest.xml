@@ -36,6 +36,10 @@
         <intent>
             <action android:name="android.media.browse.MediaBrowserService"/>
         </intent>
+        <!-- The phone's speech engine: "Message popup" reads a message aloud on the handlebar's accept. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
     </queries>
 
     <!-- The notification listener means Play Protect's enhanced fraud protection (India and some
