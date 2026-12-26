@@ -16,7 +16,7 @@ object HeroVidaProfile : BrandProfile {
     /** Characteristics Ruta writes on a Hero TCU (all plaintext). Hero service two is never among them. */
     val WRITABLE: Set<UUID> = setOf(
         Tcu.OS_INFO, Tcu.PHONE_HEARTBEAT, Tcu.STATS_REQUEST,
-        Tcu.PHONE_STATE, Tcu.CALLER_INFO, Tcu.NAV_INFO, Tcu.MUSIC_INFO, Tcu.MUSIC_META
+        Tcu.PHONE_STATE, Tcu.CALLER_INFO, Tcu.NAV_INFO, Tcu.MUSIC_INFO, Tcu.MUSIC_META, Tcu.VOICE_ASSIST
     )
 
     /** What ScooterConnection needs after discovery (in any service) before it goes on. */
