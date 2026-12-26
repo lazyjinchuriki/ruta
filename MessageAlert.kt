@@ -1,7 +1,7 @@
 package dev.codesurgen.ruta
 
 /**
- * "Show who messaged" (More › Alerts, opt-in, default off): while the scooter is linked and no
+ * "Show who messaged" (More › Alerts, on by default in this fork): while the scooter is linked and no
  * media plays, a new message from a messaging app puts the app and the sender on the cluster's
  * music line (0x0305 [MusicMeta]: title = app, artist = sender) for [MessageAlerts.SHOW_MS].
  * The last [MessageAlerts.INBOX_SIZE] notices are kept as an inbox the handlebar pages through

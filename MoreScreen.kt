@@ -124,8 +124,8 @@ class MoreScreen(private val host: Host) : Screen {
         "A new message shows like an incoming call for ${MessagePopups.SHOW_MS / 1000} s: accept reads it aloud in your earbuds, reject closes it. " +
             "Never during a call or within ${MessagePopups.NEAR_TURN_M} m of a turn; at most one every ${MessagePopups.MIN_GAP_MS / 60_000} min")
     private val messageOptions = listOf(messageMusicSwitch, messageTextSwitch, messagePopupSwitch)
-    private val assistantSwitch = alertSwitch(AlertKind.ASSISTANT_ON_MUTE, "Assistant from the handlebar", "Mute gesture opens it", "headphones",
-        "The scooter's mute gesture opens the phone's assistant in your earbuds instead of muting")
+    private val assistantSwitch = alertSwitch(AlertKind.ASSISTANT_GESTURE, "Assistant from the handlebar", "Press its button twice", "headphones",
+        "Play/pause twice within about a second opens the phone's assistant in your earbuds. Diagnostics, Teach assistant button picks another press")
     private val targetGroup = ButtonGroup(
         ctx, Alerts.TARGETS.map { GroupItem("$it %", description = "Notify at $it percent") },
         selected = Alerts.TARGETS.indexOf(Alerts.chargeTarget(ctx)).coerceAtLeast(0)
@@ -533,7 +533,7 @@ class MoreScreen(private val host: Host) : Screen {
         val messageMusic = Alerts.enabled(ctx, AlertKind.MESSAGE_OVER_MUSIC)
         val messageText = Alerts.enabled(ctx, AlertKind.MESSAGE_TEXT)
         val messagePopup = Alerts.enabled(ctx, AlertKind.MESSAGE_POPUP)
-        val assistant = Alerts.enabled(ctx, AlertKind.ASSISTANT_ON_MUTE)
+        val assistant = Alerts.enabled(ctx, AlertKind.ASSISTANT_GESTURE)
         val target = Alerts.chargeTarget(ctx)
         val demo = host.demoActive
         val key = listOf(range, charge, stopped, live, parking, messages, messageMusic, messageText, messagePopup, assistant, target, alertAccess, notificationsBlocked, demo)
@@ -688,6 +688,7 @@ class MoreScreen(private val host: Host) : Screen {
         private val roadRow = ListItem(ctx, "Road-name test", null, "route") { roadNameSheet() }
         private val arrowRow = ListItem(ctx, "Arrow test", null, "turn_left") { arrowSheet() }
         private val popupRow = ListItem(ctx, "Popup test", null, "call") { popupSheet() }
+        private val teachRow = ListItem(ctx, "Teach assistant button", null, "tune") { host.teachAssistantButton() }
         private val assistantRow = ListItem(ctx, "Assistant test", null, "headphones") { host.testAssistant() }
         private var popupShown = false
         private var arrowShown = false
@@ -747,7 +748,8 @@ class MoreScreen(private val host: Host) : Screen {
             val page = scaffold.page
             page.add(testsHeader, 0)
             arrowRow.tooltipText = "Shows each arrow code on the scooter display so you can note what it draws"
-            page.add(testsGroup.apply { addView(probeRow); addView(displayRow); addView(roadRow); addView(arrowRow); addView(popupRow); addView(assistantRow) }, 0)
+            page.add(testsGroup.apply { addView(probeRow); addView(displayRow); addView(roadRow); addView(arrowRow); addView(popupRow); addView(assistantRow); addView(teachRow) }, 0)
+            teachRow.tooltipText = "Tap, then press any scooter button or joystick direction twice: that press then opens the assistant. Tap again while it waits to go back to play/pause"
             assistantRow.tooltipText = "Opens the phone's assistant the way the handlebar gesture does"
             popupRow.tooltipText = "Test calls, song text, voice states and roundabout exits on the scooter display"
 
@@ -939,6 +941,7 @@ class MoreScreen(private val host: Host) : Screen {
             probeRow.visible(DiagTool.HERO_STATS_PROBE in tools)
             displayRow.visible(DiagTool.HERO_DISPLAY_TEST in tools)
             popupRow.visible(DiagTool.HERO_DISPLAY_TEST in tools)
+            teachRow.visible(DiagTool.HERO_DISPLAY_TEST in tools)
             roadRow.visible(DiagTool.ROAD_WIDTH_TEST in tools)
             arrowRow.visible(DiagTool.ARROW_SWEEP in tools)
             val tests = listOf(DiagTool.HERO_STATS_PROBE, DiagTool.HERO_DISPLAY_TEST, DiagTool.ROAD_WIDTH_TEST, DiagTool.ARROW_SWEEP).any { it in tools }

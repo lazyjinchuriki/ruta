@@ -9,7 +9,30 @@ private fun ascii(text: String, length: Int) = text.toByteArray(Charsets.US_ASCI
 private fun expect(actual: ByteArray, expected: ByteArray, what: String) =
     check(actual.contentEquals(expected)) { "$what: got ${actual.hex()}, want ${expected.hex()}" }
 
+private fun doublePress() {
+    val gesture = DoublePress(1_200)
+    check(!gesture.press(1_000) && gesture.press(1_900)) { "second press within the window" }
+    check(!gesture.press(2_100)) { "a third press starts over" }
+    check(!gesture.press(3_400)) { "too slow" }
+    gesture.reset()
+    check(!gesture.press(3_500)) { "another button in between" }
+}
+
+private fun buttonTeacher() {
+    val teacher = ButtonTeacher(15_000)
+    check(!teacher.active && teacher.frame("F0 F8 00") == null) { "idle" }
+    teacher.start(1_000)
+    check(teacher.active && teacher.frame("F0 D0 00") == null && teacher.frame("F0 F8 00") == null) { "different presses" }
+    check(teacher.frame("F0 F8 00") == "F0 F8 00" && !teacher.active) { "same press twice" }
+    teacher.start(1_000)
+    check(!teacher.expired(15_999) && teacher.expired(16_000) && teacher.heardNothing && !teacher.expired(17_000)) { "nothing arrived" }
+    teacher.start(20_000); teacher.frame("F0 F8 00")
+    check(teacher.expired(40_000) && !teacher.heardNothing) { "only one press" }
+}
+
 private fun uuids() {
+    buttonTeacher()
+    doublePress()
     check(Tcu.PHONE_STATE.toString() == "00000301-0000-1000-8000-00805f9b34fb")
     check(Tcu.CALLER_INFO.toString() == "00000302-0000-1000-8000-00805f9b34fb")
     check(Tcu.NAV_INFO.toString() == "00000303-0000-1000-8000-00805f9b34fb")

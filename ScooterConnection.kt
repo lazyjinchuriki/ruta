@@ -178,6 +178,35 @@ class ScooterConnection(
     private val messagePopup = MessagePopup()
     /** Whose text 0x0302 last got, so a popup's sender never stays under a real call ([CallerSlot]); kept across reconnects. */
     private val callerSlot = CallerSlot()
+    private val assistantPress = DoublePress()
+    private val teacher = ButtonTeacher()
+    /** The 0x0306 frame (hex) taught as the assistant button; null = play/pause. Pressed twice either way. */
+    private var assistantFrame: String?
+        get() = prefs.getString("assistant_frame", null)
+        set(value) { prefs.edit().putString("assistant_frame", value).apply() }
+    /** Outcome of [teachAssistantButton] in plain words (MainActivity shows it). */
+    var onTaught: ((String) -> Unit)? = null
+    val teaching: Boolean get() = teacher.active
+
+    /** Watches the next presses for 15 s; the one made twice becomes the assistant button. A second call while watching goes back to play/pause. */
+    fun teachAssistantButton() {
+        if (teacher.active) {
+            teacher.stop(); assistantFrame = null
+            log("Assistant button: back to play/pause")
+            onTaught?.invoke("Assistant button is play/pause again")
+            return
+        }
+        if (phase != LinkPhase.READY || characteristic(Tcu.ICBT_CONTROL) == null) { onTaught?.invoke("The scooter's buttons aren't available"); return }
+        teacher.start(SystemClock.elapsedRealtime())
+        log("Assistant button: waiting for the same press twice")
+        val attempt = generation
+        main.postDelayed({
+            if (attempt == generation && teacher.expired(SystemClock.elapsedRealtime())) {
+                log("Assistant button: not learned (${if (teacher.heardNothing) "no frame at all" else "no frame came twice"})")
+                onTaught?.invoke(if (teacher.heardNothing) "The scooter sent nothing for that press" else "Didn't get the same press twice")
+            }
+        }, 15_050)
+    }
     private var unknownCallerLogged = false
     private val messageListener: (MessageNotice) -> Unit = { onMessage(it) }
     /** After a final 0x0304/0x0305 failure music pauses briefly instead of retrying every second. */
@@ -876,7 +905,7 @@ class ScooterConnection(
         lastMusicInfo = null; lastMusicSentAt = 0; lastMusicLogged = null
         // An empty song is never the first 0x0305 of a connection.
         lastMeta = MusicMeta.CLEAR.encode(); musicRetryAt = 0
-        messageAlerter.reset(); messagePopup.reset()
+        messageAlerter.reset(); messagePopup.reset(); assistantPress.reset(); teacher.stop()
         labRunning = false; labIndex = -1; labNavShown = false
         marqueeBase = null; roadScrollText = null
         // teardown() removed the pending 200 ms scroll timers; a flag left set would never let one be posted again.
@@ -893,8 +922,25 @@ class ScooterConnection(
         val hex = value.hex()
         val frame = HardControlFrame.parse(value) ?: return log("Handlebar $hex: too short, ignored")
         if (!controlDebouncer.accept(value, SystemClock.elapsedRealtime())) return log("Handlebar $hex: repeat, ignored")
+        if (teacher.active) {
+            log("Handlebar $hex: assistant button being taught")
+            teacher.frame(hex)?.let { learned ->
+                assistantFrame = learned; assistantPress.reset()
+                log("Assistant button learned: $learned")
+                onTaught?.invoke("Learned. Press it twice to open the assistant")
+            }
+            return
+        }
         val events = frame.events
-        val event = events.firstOrNull() ?: return log("Handlebar $hex: no action")
+        // Counted for every frame, so a taught press without a known action works too.
+        val taught = assistantFrame
+        val now = SystemClock.elapsedRealtime()
+        val isAssistantButton = if (taught != null) hex == taught else events.firstOrNull() == HardControlEvent.MUSIC_PLAY_PAUSE
+        val event = events.firstOrNull()
+        if (event == null) {
+            if (labRunning || !isAssistantButton || !assistantPress.press(now) || !openAssistant(hex)) log("Handlebar $hex: no action")
+            return
+        }
         val ignored = events.drop(1).takeIf { it.isNotEmpty() }?.let { " (also decoded ${it.joinToString { e -> e.name.lowercase() }}; ignored)" }.orEmpty()
         // Popup test: presses are what is being measured; they must not answer anything or start music.
         if (labRunning) return log("Handlebar $hex: ${event.name.lowercase()}$ignored (popup test: logged only)")
@@ -906,17 +952,25 @@ class ScooterConnection(
             return
         }
         if (!handlebarControlsEnabled) return log("Handlebar $hex: ${event.name.lowercase()}$ignored — handlebar controls are off")
-        // Opt-out switch (More › Alerts): the mute gesture opens the phone's assistant. During any call
-        // (internet calls too) it still mutes. Nothing is written to the display for it.
-        if (event == HardControlEvent.MUSIC_MUTE && !PhoneBridge.call.inCall && !PhoneBridge.callAudio && Alerts.enabled(app, AlertKind.ASSISTANT_ON_MUTE)) {
-            val sent = PhoneBridge.pressAssistantKey()
-            lastHandlebar = "assistant"; lastHandlebarAt = SystemClock.elapsedRealtime()
-            log("Handlebar $hex: assistant${if (sent) "" else " (not done)"}$ignored")
-            return
-        }
+        // The assistant button (play/pause unless another was taught) pressed twice. Its first press did its normal action.
+        val twice = if (isAssistantButton) assistantPress.press(now) else { assistantPress.reset(); false }
+        if (twice && openAssistant(hex)) return
         val done = PhoneBridge.handlebar(event)
         lastHandlebar = done; lastHandlebarAt = SystemClock.elapsedRealtime()
         log("Handlebar $hex: $done$ignored")
+    }
+
+    /**
+     * Opens the phone's assistant for the second press of the assistant button and leaves the music
+     * paused; false (press handled as usual) when the switch in More › Alerts is off or any call is up.
+     */
+    private fun openAssistant(hex: String): Boolean {
+        if (!handlebarControlsEnabled || PhoneBridge.call.inCall || PhoneBridge.callAudio || !Alerts.enabled(app, AlertKind.ASSISTANT_GESTURE)) return false
+        if (PhoneBridge.media?.playing == true) PhoneBridge.handlebar(HardControlEvent.MUSIC_PLAY_PAUSE)
+        val sent = PhoneBridge.pressAssistantKey()
+        lastHandlebar = "assistant"; lastHandlebarAt = SystemClock.elapsedRealtime()
+        log("Handlebar $hex: assistant${if (sent) "" else " (not done)"}")
+        return true
     }
 
     /**
@@ -956,12 +1010,15 @@ class ScooterConnection(
     /**
      * [frame] with its road as a scrolling window when the whole road name is longer than the display
      * shows ([MusicText.marquee]); hints ("Exit 2", "Then left") and names that fit are sent as they are.
-     * Close to the turn the line stands still on the short name ([RoadNames.scrollsAt]).
+     * Close to the turn the line stands still on the short name ([RoadNames.scrollsAt]). A message
+     * alert ([messageAlerter]) borrows the line while it shows, so it is also seen on the navigation
+     * screen, but only when the turn is at least [MessagePopups.NEAR_TURN_M] away (unknown = no).
      */
     private fun scrollRoad(frame: NavFrame, uptime: Long): NavFrame {
         val cue = NavBridge.cue ?: return frame
         if (!RoadNames.scrollsAt(frame.distanceMeters)) { roadScrollText = null; return frame }
-        val text = if (cue.roundaboutExit != null || cue.thenTurn != null) frame.road else RoadNames.whole(cue.road)
+        val message = messageAlerter.meta?.takeIf { frame.distanceMeters >= MessagePopups.NEAR_TURN_M }
+        val text = if (message != null) message.artist else if (cue.roundaboutExit != null || cue.thenTurn != null) frame.road else RoadNames.whole(cue.road)
         if (text != roadScrollText) { roadScrollText = text; roadScrollStartedAt = uptime }
         if (!MusicText.scrolls(text)) return if (text.isEmpty()) frame else frame.copy(road = text)
         if (!roadScrollScheduled) {
@@ -1118,7 +1175,8 @@ class ScooterConnection(
         val logKey = listOf(test, if (test == null) NavBridge.revision else null, frame.active, frame.turn, still.roadText)
         if (logKey != lastNavLogKey) {
             lastNavLogKey = logKey
-            log("TBT: ${bytes.hex()} · ${distanceText(frame.distanceMeters)} · '${frame.roadText}'")
+            // [still], not the sent frame: its road line may be a message alert (a name, never in the log).
+            log("TBT: ${still.encode().hex()} · ${distanceText(still.distanceMeters)} · '${still.roadText}'")
         }
     }
 

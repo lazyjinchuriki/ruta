@@ -26,14 +26,14 @@ import android.provider.Settings
  */
 enum class AlertKind {
     RANGE, CHARGE_TARGET, CHARGE_STOPPED, PARKING, MESSAGE_SENDER,
-    /** Options of [MESSAGE_SENDER], all off until switched on: alerts may cover the song text of playing music. */
+    /** Options of [MESSAGE_SENDER]: alerts may cover the song text of playing music. */
     MESSAGE_OVER_MUSIC,
     /** The alert's second line scrolls the message text behind the sender ([MessageAlerts.senderLine]). */
     MESSAGE_TEXT,
     /** A new message shows as the cluster's incoming-call popup; accept reads it aloud ([MessagePopup]). */
     MESSAGE_POPUP,
-    /** No alert either: the handlebar's mute gesture opens the phone's assistant instead of muting. */
-    ASSISTANT_ON_MUTE,
+    /** No alert either: play/pause pressed twice on the handlebar opens the phone's assistant ([DoublePress]). */
+    ASSISTANT_GESTURE,
     /** "Live charging status": the ongoing notification of [ChargeLive] while the scooter charges, not an alert of this file. */
     CHARGE_LIVE
 }
@@ -70,13 +70,13 @@ object Alerts {
     // ------------------------------------------------------------------ settings
 
     /**
-     * The switch for [kind]. Defaults: range warning, charge alert, parking, live charging status and the assistant gesture on;
-     * charging stopped, show who messaged and its options ([OFF_BY_DEFAULT]) off.
+     * The switch for [kind]. Defaults: on, except charging stopped, the message text on the display and
+     * the message popup ([OFF_BY_DEFAULT]). Upstream has "show who messaged" off; this fork's rider asked for it.
      */
     fun enabled(context: Context, kind: AlertKind): Boolean = prefs(context).getBoolean(key(kind), kind !in OFF_BY_DEFAULT)
 
     private val OFF_BY_DEFAULT = setOf(
-        AlertKind.CHARGE_STOPPED, AlertKind.MESSAGE_SENDER, AlertKind.MESSAGE_OVER_MUSIC, AlertKind.MESSAGE_TEXT, AlertKind.MESSAGE_POPUP
+        AlertKind.CHARGE_STOPPED, AlertKind.MESSAGE_TEXT, AlertKind.MESSAGE_POPUP
     )
 
     fun setEnabled(context: Context, kind: AlertKind, on: Boolean) {
@@ -127,7 +127,7 @@ object Alerts {
             AlertKind.CHARGE_TARGET -> ID_CHARGE
             AlertKind.CHARGE_STOPPED -> ID_STOPPED
             AlertKind.PARKING, AlertKind.MESSAGE_SENDER, AlertKind.MESSAGE_OVER_MUSIC, AlertKind.MESSAGE_TEXT, AlertKind.MESSAGE_POPUP,
-            AlertKind.ASSISTANT_ON_MUTE, AlertKind.CHARGE_LIVE -> return
+            AlertKind.ASSISTANT_GESTURE, AlertKind.CHARGE_LIVE -> return
         }
         runCatching { manager(context)?.cancel(id) }
     }
@@ -217,7 +217,7 @@ object Alerts {
         AlertKind.MESSAGE_OVER_MUSIC -> "alert_message_over_music"
         AlertKind.MESSAGE_TEXT -> "alert_message_text"
         AlertKind.MESSAGE_POPUP -> "alert_message_popup"
-        AlertKind.ASSISTANT_ON_MUTE -> "assistant_on_mute"
+        AlertKind.ASSISTANT_GESTURE -> "assistant_gesture"
         AlertKind.CHARGE_LIVE -> "charge_live"
     }
 
@@ -230,7 +230,7 @@ object Alerts {
         AlertKind.MESSAGE_OVER_MUSIC -> "message alerts while music plays"
         AlertKind.MESSAGE_TEXT -> "show the message text"
         AlertKind.MESSAGE_POPUP -> "message popup"
-        AlertKind.ASSISTANT_ON_MUTE -> "assistant on mute"
+        AlertKind.ASSISTANT_GESTURE -> "assistant on double play/pause"
         AlertKind.CHARGE_LIVE -> "live charging status"
     }
 

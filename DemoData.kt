@@ -624,7 +624,7 @@ object DemoData {
         val continueM = ROUTE_M - 400.0 - 1_100.0 - DESTINATION_M
         listOf(
             Leg(NavTurn.LEFT, "Turn left onto Riverside Rd", "Riverside Rd", 400.0),
-            // Back-to-back: the roundabout's cue announces the left turn 300 m after it ("Then left" on the TFT).
+            // Back-to-back: the roundabout's cue announces the left turn 300 m after it ("Then L" on the TFT).
             Leg(NavTurn.ROUNDABOUT_RIGHT, "At the roundabout, take the 2nd exit onto Market St, then turn left", "Market St", 800.0),
             Leg(NavTurn.LEFT, "Turn left onto Harbour St", "Harbour St", 300.0),
             Leg(NavTurn.STRAIGHT, "Continue on Harbour St", "Harbour St", continueM),

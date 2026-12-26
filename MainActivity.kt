@@ -1922,6 +1922,13 @@ class MainActivity : Activity(), Host {
 
     override val popupTestRunning: Boolean get() = !Demo.active && connection.popupTestRunning
 
+    override fun teachAssistantButton() {
+        if (needsLink()) return
+        connection.onTaught = { text -> if (visible) showSnackbar(text) }
+        connection.teachAssistantButton()
+        if (connection.teaching) showSnackbar("Press the scooter button twice, slowly")
+    }
+
     override fun testAssistant() {
         val sent = PhoneBridge.pressAssistantKey()
         appendLog(if (sent) "Assistant test: headset long press sent" else "Assistant test: not sent")

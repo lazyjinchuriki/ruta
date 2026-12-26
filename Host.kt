@@ -403,6 +403,9 @@ interface Host {
 
     val popupTestRunning: Boolean get() = false
 
+    /** Learns the scooter press that opens the assistant (needs READY); again while learning: back to play/pause. */
+    fun teachAssistantButton() {}
+
     /** Opens the phone's assistant the way the handlebar gesture does (PhoneBridge.pressAssistantKey); works without a scooter. */
     fun testAssistant() {}
 

@@ -480,6 +480,62 @@ class HardControlDebouncer(private val windowMs: Long = 300) {
 }
 
 /** The neutral handlebar action for a Hero 0x0306 event; null = no action (voice cancel is ignored). */
+/**
+ * Two presses of one button within [windowMs] ("play/pause twice opens the assistant"). The first
+ * press keeps its normal action, so nothing is delayed; [press] is true for the second one, and a
+ * third starts over. The window is longer than [HardControlDebouncer]'s 300 ms, which drops a faster
+ * second press as a repeat of the first.
+ */
+class DoublePress(private val windowMs: Long = 1_200) {
+    private var lastAt: Long? = null
+
+    fun press(now: Long): Boolean {
+        val last = lastAt
+        val second = last != null && now - last in 0..windowMs
+        lastAt = if (second) null else now
+        return second
+    }
+
+    /** Another button came in between, or the link dropped. */
+    fun reset() { lastAt = null }
+}
+
+/**
+ * "Teach assistant button": learns which 0x0306 frame a press sends, for presses whose meaning is not
+ * known (joystick right on the main screen). For [windowMs] every frame is only watched; the first
+ * one that arrives twice is the button. Pure Kotlin (host tests).
+ */
+class ButtonTeacher(private val windowMs: Long = 15_000) {
+    private var until: Long? = null
+    private var last: String? = null
+    private var frames = 0
+
+    val active: Boolean get() = until != null
+
+    fun start(now: Long) { until = now + windowMs; last = null; frames = 0 }
+
+    fun stop() { until = null }
+
+    /** A frame while [active]; returns the learned frame once the same one came twice in a row. */
+    fun frame(hex: String): String? {
+        if (!active) return null
+        frames++
+        if (hex != last) { last = hex; return null }
+        until = null
+        return hex
+    }
+
+    /** True once, when the time is up without a result; [heardNothing] then says whether any frame came. */
+    fun expired(now: Long): Boolean {
+        val end = until ?: return false
+        if (now < end) return false
+        until = null
+        return true
+    }
+
+    val heardNothing: Boolean get() = frames == 0
+}
+
 fun HardControlEvent.toAction(): HandlebarAction? = when (this) {
     HardControlEvent.CALL_ACCEPT -> HandlebarAction.ANSWER
     HardControlEvent.CALL_REJECT -> HandlebarAction.REJECT

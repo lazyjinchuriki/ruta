@@ -14,7 +14,7 @@ set -euo pipefail
 # Needs kotlinc and java on PATH. KOTLIN_LIB (folder with kotlinx-coroutines-core-jvm.jar) is found
 # next to kotlinc when unset; see build.sh for the other environment variables.
 SRC="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-OUT="$SRC/build/tests"
+OUT="${RUTA_TEST_OUT:-$SRC/build/tests}"  # RUTA_TEST_OUT=build/tests-x lets two runs work side by side
 SNAP="$OUT/src"
 command -v kotlinc >/dev/null || { echo "test.sh: kotlinc not on PATH (install Kotlin, e.g. 'brew install kotlin')" >&2; exit 1; }
 command -v java >/dev/null || { echo "test.sh: java not on PATH (install a JDK 17+)" >&2; exit 1; }
@@ -32,7 +32,7 @@ mkdir -p "$OUT" "$SNAP/tests"
 
 # Compiler messages name the snapshot (absolute, or relative to the working directory); show the real
 # source path instead.
-unsnap() { sed -E "s#[^[:space:]:]*build/tests/src/#$SRC/#g"; }
+unsnap() { sed -E "s#[^[:space:]:]*build/tests[^/]*/src/#$SRC/#g"; }
 # Compiler errors located in one snapshot file (either path form).
 errors_in() { grep -E "(^|/)$(basename "$1"):[0-9]+:[0-9]+: error:" "$2"; }
 

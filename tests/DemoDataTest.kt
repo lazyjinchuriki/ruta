@@ -257,11 +257,11 @@ private fun navigating() {
     val frame = first.cue.frame(java.time.LocalDateTime.of(2025, 11, 17, 10, 0), first.maneuverM, first.remainingM)
     check(frame.active && frame.turn == NavTurn.LEFT && frame.distanceMeters == 400 && frame.roadText == "Riverside")
     check(first.cue.thenTurn == null)
-    // The roundabout's cue announces the left turn right after it: the TFT shows "Then left" instead of the road.
+    // The roundabout's cue announces the left turn right after it: the TFT shows "Then L" instead of the road.
     val roundabout = DemoData.live(DemoScenario.NAVIGATING, start, start + (DemoData.timeAt(DemoData.distanceAt(DemoData.PREROLL_S) + 600.0) - DemoData.PREROLL_S).let { (it * 1000).toLong() }, h, clock).nav!!
     check(roundabout.cue.turn == NavTurn.ROUNDABOUT_RIGHT && roundabout.cue.thenTurn == NavTurn.LEFT) { "cue at 600 m: ${roundabout.cue}" }
     val roundaboutFrame = roundabout.cue.frame(java.time.LocalDateTime.of(2025, 11, 17, 10, 0), roundabout.maneuverM, roundabout.remainingM)
-    check(roundaboutFrame.roadText == "Then left" && roundabout.cue.road == "Market St") { "roundabout frame '${roundaboutFrame.roadText}'" }
+    check(roundaboutFrame.roadText == "Then L" && roundabout.cue.road == "Market St") { "roundabout frame '${roundaboutFrame.roadText}'" }
     // Every other demo cue keeps its road.
     check(DemoData.ROUTE.count { MapsNavigationParser.thenTurn(it.instruction) != null } == 1)
 }
