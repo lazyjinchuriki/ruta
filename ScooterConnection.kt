@@ -176,6 +176,9 @@ class ScooterConnection(
     private val messageAlerter = MessageAlerter()
     /** "Message popup" (More > Alerts): a message as the incoming-call popup, see [MessagePopup]. */
     private val messagePopup = MessagePopup()
+    /** Whose text 0x0302 last got, so a popup's sender never stays under a real call ([CallerSlot]); kept across reconnects. */
+    private val callerSlot = CallerSlot()
+    private var unknownCallerLogged = false
     private val messageListener: (MessageNotice) -> Unit = { onMessage(it) }
     /** After a final 0x0304/0x0305 failure music pauses briefly instead of retrying every second. */
     private var musicRetryAt = 0L
@@ -655,6 +658,7 @@ class ScooterConnection(
     private fun clusterTick(attempt: Int) {
         if (attempt != generation || phase != LinkPhase.READY) return
         labTick()
+        quietForCalls()
         popupTick()
         sendPhoneStatus()
         pushNavigation()
@@ -686,8 +690,17 @@ class ScooterConnection(
         )
         write(Tcu.PHONE_STATE, status.encode(), critical = false, maxTries = 1, replaceable = true)
         lastStatusKey = statusKey()
-        val caller = if (lab != null) lab.caller?.let { CallerInfo(it, lab.caller2.orEmpty()) } else popup ?: if (callState.showsCaller) CallerInfo.forCall(call.name, call.number) else null
+        // A real call without a name or number still replaces a popup's (or test step's) text: see CallerSlot.
+        val caller = when {
+            lab != null -> callerSlot.borrow(lab.caller?.let { CallerInfo(it, lab.caller2.orEmpty()) })
+            popup != null -> callerSlot.borrow(popup)
+            callState.showsCaller -> callerSlot.ofCall(CallerInfo.forCall(call.name, call.number))
+            else -> null
+        }
         if (caller != null && characteristic(Tcu.CALLER_INFO) != null) write(Tcu.CALLER_INFO, caller.encode(), critical = false, maxTries = 1, replaceable = true)
+        val unknown = caller === MessagePopups.UNKNOWN_CALLER
+        if (unknown && !unknownCallerLogged) log("Display caller: \"Unknown\" over the text a message popup or the popup test left")
+        unknownCallerLogged = unknown
         if (callState != lastCallLogged) {
             lastCallLogged = callState
             // A popup's caller text is the sender's name: never in the log.
@@ -705,9 +718,17 @@ class ScooterConnection(
     /** PhoneBridge changed (call, counts, headset, music, volume): update the cluster now instead of at the next tick. */
     private fun onPhoneChanged() {
         if (phase != LinkPhase.READY) return
-        if (PhoneBridge.call.inCall) MessageSpeaker.stop()
+        quietForCalls()
         if (popupTick() || statusKey() != lastStatusKey) sendPhoneStatus()
         pushMusic()
+    }
+
+    /**
+     * Reading a message aloud stops for any call: a telephony call, or one seen only as the phone's
+     * audio mode (WhatsApp, Meet, ...). On every phone change (Android 12+ reports the mode) and at 1 Hz.
+     */
+    private fun quietForCalls() {
+        if (MessageSpeaker.speaking && (PhoneBridge.call.inCall || PhoneBridge.callAudio)) MessageSpeaker.stop()
     }
 
     /** What [MessageAlerter] needs to know now. The demo never shows sender alerts. */
@@ -720,13 +741,14 @@ class ScooterConnection(
         showText = Alerts.enabled(app, AlertKind.MESSAGE_TEXT)
     )
 
-    /** What [MessagePopup] needs to know now: both switches, the call display, any call, the popup test, the next turn. */
+    /** What [MessagePopup] needs to know now: both switches, the call display, any call (telephony or audio mode), the popup test, the next turn. */
     private fun popupConditions(now: Long): MessagePopup.Conditions {
         val call = PhoneBridge.call
         return MessagePopup.Conditions(
             enabled = !Demo.active && Alerts.enabled(app, AlertKind.MESSAGE_SENDER) && Alerts.enabled(app, AlertKind.MESSAGE_POPUP),
             ready = phase == LinkPhase.READY && characteristic(Tcu.PHONE_STATE) != null && characteristic(Tcu.CALLER_INFO) != null,
             inCall = call.inCall || call.tcuState(now) != TcuCallState.NONE,
+            callAudio = PhoneBridge.callAudio,
             labRunning = labRunning,
             navigating = NavBridge.cue != null,
             turnMeters = NavBridge.distances()?.maneuverM
@@ -735,6 +757,7 @@ class ScooterConnection(
 
     /** Takes the message popup down when its time is up or it has to give way (call, turn ahead, switch); true when it did. */
     private fun popupTick(): Boolean {
+        if (messagePopup.showing == null) return false // Nothing to take down: the conditions (audio mode, switches) need not be read.
         val change = messagePopup.tick(SystemClock.elapsedRealtime(), popupConditions(SystemClock.elapsedRealtime())) ?: return false
         log(MessagePopup.describe(change))
         return true
@@ -754,7 +777,8 @@ class ScooterConnection(
             messageAlerter.keep(notice, now, messageConditions())
             sendPhoneStatus()
             val attempt = generation
-            main.postDelayed({ if (attempt == generation && popupTick()) sendPhoneStatus() }, MessagePopups.SHOW_MS)
+            // The song text was held back under the popup (pushMusic): it goes out again as the popup closes.
+            main.postDelayed({ if (attempt == generation && popupTick()) { sendPhoneStatus(); pushMusic() } }, MessagePopups.SHOW_MS)
             return
         }
         val change = messageAlerter.message(notice, now, messageConditions())
@@ -765,8 +789,10 @@ class ScooterConnection(
     /**
      * 0x0304 on any change and every second while playing (track progress); 0x0305 right after
      * it, only when the bytes change (28 zeros clear the song when no session is left). Nothing
-     * during calls: the cluster shows the call then. A sender alert ([messageAlerter]) takes the
-     * 0x0305 slot while it shows; when it goes, the normal song (or the clear frame) is sent again.
+     * during calls: the cluster shows the call then. Nothing under a message popup either, which is
+     * drawn as a call: a popup with music frames arriving has never been seen. A sender alert
+     * ([messageAlerter]) takes the 0x0305 slot while it shows; when it goes, the normal song (or the
+     * clear frame) is sent again.
      */
     private fun pushMusic() {
         if (phase != LinkPhase.READY) return
@@ -776,8 +802,10 @@ class ScooterConnection(
         val now = SystemClock.elapsedRealtime()
         val conditions = messageConditions()
         messageAlerter.tick(now, conditions)?.let { change -> messageAlerter.describe(change)?.let { log(it) } }
-        if (now < musicRetryAt || PhoneBridge.call.inCall) return
         val lab = labStep(now)
+        // The same test as in sendPhoneStatus: the popup test comes before a message popup.
+        val popupUp = lab == null && messagePopup.showing != null
+        if (now < musicRetryAt || PhoneBridge.call.inCall || popupUp) return
         val media = if (musicEnabled && lab == null) PhoneBridge.media else null
         val info = if (lab != null) MusicInfo(active = lab.session, playing = lab.playing, volume = PhoneBridge.volume.level, elapsedPercent = 50)
         else MusicInfo.of(media?.playbackState, PhoneBridge.volume.level, media?.progressPercent(now) ?: 0)
@@ -851,6 +879,8 @@ class ScooterConnection(
         messageAlerter.reset(); messagePopup.reset()
         labRunning = false; labIndex = -1; labNavShown = false
         marqueeBase = null; roadScrollText = null
+        // teardown() removed the pending 200 ms scroll timers; a flag left set would never let one be posted again.
+        marqueeScheduled = false; roadScrollScheduled = false
     }
 
     /**
@@ -918,7 +948,7 @@ class ScooterConnection(
                 MessagePopup.Press.DISMISSED -> { sendPhoneStatus(); "message popup dismissed" }
                 MessagePopup.Press.READ -> {
                     sendPhoneStatus()
-                    if (notice != null && MessageSpeaker.speak(app, MessageAlerts.spoken(notice))) "message read aloud" else "message popup dismissed (no speech engine)"
+                    if (notice != null && MessageSpeaker.speak(app, MessageAlerts.spoken(notice))) "message read aloud" else "message popup dismissed (not read aloud)"
                 }
             }
         }

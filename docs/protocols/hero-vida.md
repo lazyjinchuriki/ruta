@@ -213,14 +213,26 @@ on, and it is never logged.
 incoming-call popup from `0x0301` call state 1 and the `0x0302` text alone, with no call on the
 phone, and reports the handlebar's accept / reject in `0x0306` while it shows. With "Message popup"
 on, a new message is shown that way: call state incoming plus the sender (never the text) as caller
-text, for at most 8 s, then call state none. Accept makes the phone read the message aloud (sender,
-then text) with its speech engine, reject closes the popup; neither is passed on as a call action.
+text, for at most 8 s, then call state none. As during a real call, `0x0304` / `0x0305` are not
+written while the popup is up (the song text goes out again afterwards if it changed). Accept makes
+the phone read the message aloud (sender, then text) with its speech engine, reject closes the
+popup; neither is passed on as a call action.
 A real call in any state always comes first: none may be up to start a popup and one ends it at
-once, after which accept / reject are the call's again. No popup while the Popup test runs or
+once, after which accept / reject are the call's again. A call that telephony does not report (an
+internet call in WhatsApp, Meet and the like, seen only as the phone's audio mode not being
+"normal") counts too: no popup, a popup that is up closes, and nothing is read aloud into it. No
+popup while the Popup test runs or
 while Maps is navigating with the next turn closer than 300 m (or at an unknown distance), and at
-most one per 2 minutes; a message that gets no popup uses the sender alert above. Still to be
-observed: how much of the 14-byte caller text the popup shows, whether the buzzer sounds, and what
-the cluster draws when the state goes from incoming straight to none after an accept.
+most one per 2 minutes; a message that gets no popup uses the sender alert above.
+
+Ruta writes `0x0302` only when a call has a name or a number, and never clears it. So that a
+sender's name cannot stay in the field under a real call from a hidden number, such a call gets
+the caller text `Unknown` for as long as the last text written was a popup's (or a Popup test
+step's); a call with a name or number just writes its own.
+
+Still to be observed: how much of the 14-byte caller text the popup shows, whether the buzzer
+sounds, what the cluster draws when the state goes from incoming straight to none after an accept,
+and whether it keeps an old `0x0302` text at all once the call state was none.
 
 ### Handlebar buttons (0x0306), indications of 3 bytes
 

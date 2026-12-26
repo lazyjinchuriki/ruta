@@ -9,9 +9,10 @@ import android.speech.tts.UtteranceProgressListener
 
 /**
  * Reads a message aloud with the phone's speech engine ("Message popup": handlebar accept). The
- * sound goes where media goes, so into connected earbuds; music is ducked while it speaks. The
- * engine is started on first use and released with the link ([shutdown]). Without an engine nothing
- * is said and the log says so. What is spoken is never logged. Main thread only.
+ * sound goes where media goes, so into connected earbuds; music is ducked while it speaks. Nothing
+ * is said while a call of any kind has the phone's audio ([inCallMode]). The engine is started on
+ * first use and released with the link ([shutdown]). Without an engine nothing is said and the log
+ * says so. What is spoken is never logged. Main thread only.
  */
 object MessageSpeaker {
     private const val UTTERANCE = "ruta-message"
@@ -50,6 +51,9 @@ object MessageSpeaker {
         return true
     }
 
+    /** Something is being read or about to be (the engine is starting). */
+    val speaking: Boolean get() = waiting != null || focus != null
+
     /** Stops what is being read (a call came in). */
     fun stop() {
         waiting = null
@@ -78,6 +82,12 @@ object MessageSpeaker {
     }
 
     private fun say(engine: TextToSpeech, text: String): Boolean = runCatching {
+        // Never into a call: this usage is audible during one, and an internet call (WhatsApp, Meet, ...)
+        // may have started while the engine was coming up.
+        if (audio?.inCallMode() == true) {
+            DiagLog.append("Read aloud skipped: a call has the phone's audio")
+            return@runCatching false
+        }
         engine.setAudioAttributes(attributes)
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
