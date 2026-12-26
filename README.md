@@ -32,6 +32,8 @@ calls on the scooter's own display. Everything stays on your phone: no account, 
 - 📈 **Insights.** 24 h / 7 d / 30 d charts for charge, range, temperature, health, pack balance and charging.
 - 📍 **Find my scooter.** Remembers where you parked; one tap for walking directions.
 - 🔔 **Alerts.** Charged to 80 / 90 / 100 %, charging stopped, not enough range for the route.
+- 🔋 **Live charging status.** While the scooter is connected and charging: the charge, a bar toward your charge target and the time left, as one quiet ongoing notification (a Live Update on Android 16 and later).
+- 📱 **Home-screen widget.** Charge, range, Riding / Parked / Charging / Not connected and when Ruta last read them.
 - 🔐 **Saved scooters.** Several scooters, each with its own PIN, stored encrypted on the phone.
 - 🎨 **Material 3 Expressive.** Dynamic colour, big glanceable numbers, dark theme.
 - 🧪 **Demo mode.** Try every screen without a scooter.

@@ -1,4 +1,4 @@
-"""Verify the built Ruta APK: identity, label, components, permissions, size, contents, brand (launcher
+"""Verify the built Ruta APK: identity, label, components (services, the widget receiver), permissions, size, contents, brand (launcher
 icon, logcat tag, no pre-rename names), resources (Material Symbols icons, licence notice, theme),
 signing, alignment.
 
@@ -36,13 +36,15 @@ PERMISSIONS = [
     "BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "BLUETOOTH", "BLUETOOTH_ADMIN", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION",
     "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "FOREGROUND_SERVICE_LOCATION",
     "POST_NOTIFICATIONS", "READ_PHONE_STATE", "READ_CALL_LOG", "READ_CONTACTS", "ANSWER_PHONE_CALLS", "INTERNET",
+    "POST_PROMOTED_NOTIFICATIONS",   # live charging status as an Android 16+ Live Update (ChargeLive.kt)
 ]
 # Play Protect blocks sideloads with these; SMS counts come from the notification listener instead.
 BLOCKED_PERMISSIONS = ["BIND_ACCESSIBILITY_SERVICE", "RECEIVE_SMS", "READ_SMS"]
 # Classes that must be in the dex, and package prefixes that must not (Vida/Hero SDK, Flutter, AppCompat).
 REQUIRED_CLASSES = [
     *(f"L{CODE_PACKAGE.replace('.', '/')}/{name};" for name in
-      ("MainActivity", "RideService", "MapsNavigationListener", "Ui", "Demo", "DemoData")),
+      ("MainActivity", "RideService", "MapsNavigationListener", "Ui", "Demo", "DemoData",
+       "ScooterWidget", "Widget", "ChargeLive")),
     "Lkotlin/Unit;", "Lkotlinx/coroutines/CoroutineScope;",
 ]
 FORBIDDEN_CLASS_PREFIXES = [
@@ -83,6 +85,18 @@ THEME_ITEMS = {
 }
 ATTR_WINDOW_BACKGROUND, ATTR_SPLASH_BACKGROUND = "0x01010054", "0x0101062c"
 SYSTEM_NEUTRAL1_900 = "@0x01060028"     # android.R.color.system_neutral1_900 (Material You surface)
+# Home-screen widget "Scooter status" (Widget.kt): the only receiver. Code finds its layouts, view ids
+# and provider info by name (no R class), so each must be in the resource table; its colours must
+# have a fallback for light and dark (Android 11) and follow the system palettes on Android 12+.
+WIDGET_RECEIVER = "ScooterWidget"
+WIDGET_LABEL = "Scooter status"         # the widget picker
+WIDGET_INFO = "xml/widget_scooter_info"
+WIDGET_LAYOUTS = ["layout/widget_scooter", "layout/widget_scooter_small", "layout/widget_scooter_preview"]
+WIDGET_IDS = ["id/widget_percent", "id/widget_state", "id/widget_range", "id/widget_updated", "id/widget_line"]
+WIDGET_COLORS = ["color/widget_surface", "color/widget_on_surface", "color/widget_on_surface_variant", "color/widget_primary"]
+WIDGET_UPDATE_ACTION = "android.appwidget.action.APPWIDGET_UPDATE"
+WIDGET_META = "android.appwidget.provider"
+ANDROID_COLOR = "@0x0106"               # prefix of a framework colour reference (system_accent*/neutral*)
 # Expected signing certificate (SHA-256): the Ruta release key, so every published APK upgrades the
 # previous one. Forks building with their own key set RUTA_SIGNER_SHA256 (hex, colons optional).
 RELEASE_SIGNER_SHA256 = "CE:53:91:68:9D:03:E0:54:31:AE:4E:B1:A7:E7:82:7D:B1:2C:D3:CD:2C:3A:63:A5:11:76:7E:06:63:0E:BE:D3"
@@ -218,6 +232,14 @@ def main():
     types = [int(v, 16) for v in re.findall(r"foregroundServiceType\(0x[0-9a-f]+\)=\(type 0x11\)0x([0-9a-f]+)", manifest)]
     expect(any(t & FGS_CONNECTED_DEVICE and t & FGS_LOCATION for t in types),
            f"RideService foregroundServiceType must be connectedDevice|location (found {[hex(t) for t in types]})")
+    # The widget: exactly one receiver, exported for the launcher's APPWIDGET_UPDATE and nothing else.
+    receivers = manifest.split("E: receiver")[1:]
+    if expect(len(receivers) == 1, f"{len(receivers)} receivers in the manifest, expected only the widget"):
+        receiver = re.split(r"\n\s+E: (?:service|activity|receiver|provider)\b", receivers[0])[0]
+        expect(f'"{CODE_PACKAGE}.{WIDGET_RECEIVER}"' in receiver, f"the receiver is not {WIDGET_RECEIVER}")
+        actions = re.findall(r'E: action[^\n]*\n\s+A: android:name\([^)]*\)="([^"]+)"', receiver)
+        expect(actions == [WIDGET_UPDATE_ACTION], f"widget receiver actions {actions}, expected only {WIDGET_UPDATE_ACTION}")
+        expect(f'"{WIDGET_META}"' in receiver, f"widget receiver has no {WIDGET_META} meta-data")
     for word in ("com.hero", "appComponentFactory", "AppCompat", "androidx", "E: provider",
                  "requiredSplitTypes", "isSplitRequired", "com.android.vending.splits", "VidaApplication"):
         expect(word not in manifest, f"unexpected manifest content: {word}")
@@ -287,6 +309,28 @@ def main():
     expect(f"A: android:theme(0x01010000)=@{ids.get(f'style/{THEME}')}" in manifest,
            f"application theme is not {THEME}")
 
+    # Widget resources: provider info wired to the receiver, layouts and view ids by name, picker label,
+    # colours for light and dark with Material You on API 31+.
+    missing = [r for r in (WIDGET_INFO, *WIDGET_LAYOUTS, *WIDGET_IDS, *WIDGET_COLORS, "drawable/widget_background") if r not in entries]
+    expect(not missing, f"widget resources missing: {missing}")
+    if len(receivers) == 1:
+        expect(f"A: android:resource(0x01010025)=@{ids.get(WIDGET_INFO)}" in receivers[0], f"widget meta-data is not {WIDGET_INFO}")
+        expect(f"A: android:label(0x01010001)=@{ids.get('string/widget_label')}" in receivers[0], "widget label is not string/widget_label")
+    expect(string_value(entries, "widget_label") == WIDGET_LABEL,
+           f"string/widget_label is {string_value(entries, 'widget_label')!r}, expected {WIDGET_LABEL!r}")
+    for colour in WIDGET_COLORS:
+        values = entries.get(colour, [])
+        configs = {v.split(")", 1)[0].lstrip("("): v.split(")", 1)[1].strip() for v in values if v.startswith("(")}
+        expect(configs.get("", "").startswith("#") and configs.get("night", "").startswith("#"),
+               f"{colour} has no light and dark fallback (Android 11): {values}")
+        expect(configs.get("v31", "").startswith(ANDROID_COLOR) and configs.get("night-v31", "").startswith(ANDROID_COLOR),
+               f"{colour} does not follow the system palettes on API 31+ (light and dark): {values}")
+    provider_info = subprocess.check_output([tool("aapt"), "dump", "xmltree", str(apk), "res/xml/widget_scooter_info.xml"], text=True) \
+        if WIDGET_INFO in entries else ""
+    for layout_attr, layout in (("initialLayout", "layout/widget_scooter"), ("previewLayout", "layout/widget_scooter_preview")):
+        expect(re.search(rf"A: android:{layout_attr}\(0x[0-9a-f]+\)=@{ids.get(layout)}\b", provider_info) is not None,
+               f"widget provider info {layout_attr} is not {layout}")
+
     # Brand: labels (launcher, notification access), launcher icon plate, adaptive + themed icon.
     expect(string_value(entries, "app_name") == LABEL, f"string/app_name is {string_value(entries, 'app_name')!r}")
     expect(string_value(entries, "listener_label") == LISTENER_LABEL,
@@ -320,7 +364,7 @@ def main():
         sys.exit(1)
     print(f"PASS: {apk.name} ({size / 1048576:.2f} MB, {len(defined)} classes in {len(dexes)} dex, "
           f"{len(pairs)} icon pairs): identity, version {VERSION_NAME} ({VERSION_CODE}), label, single launcher, "
-          f"services, permissions, no Vida/AppCompat/native/assets, brand (tag {LOG_TAG!r}), icons, "
+          f"services, widget, permissions, no Vida/AppCompat/native/assets, brand (tag {LOG_TAG!r}), icons, "
           f"licence, theme, "
           + ("unsigned (F-Droid signs it), " if unsigned else "signature v2+v3 (pinned key), ") + "alignment.")
 

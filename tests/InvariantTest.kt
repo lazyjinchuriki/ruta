@@ -209,7 +209,9 @@ private fun permissions(root: File) {
     val expected = setOf(
         "BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "BLUETOOTH", "BLUETOOTH_ADMIN", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION",
         "INTERNET", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "FOREGROUND_SERVICE_LOCATION",
-        "POST_NOTIFICATIONS", "READ_PHONE_STATE", "READ_CALL_LOG", "READ_CONTACTS", "ANSWER_PHONE_CALLS"
+        "POST_NOTIFICATIONS", "READ_PHONE_STATE", "READ_CALL_LOG", "READ_CONTACTS", "ANSWER_PHONE_CALLS",
+        // Normal permission (no dialog): the live charging status may be an Android 16+ Live Update (ChargeLive.kt).
+        "POST_PROMOTED_NOTIFICATIONS"
     )
     check(found == expected) { "permissions changed: added ${found - expected}, removed ${expected - found}" }
 }
@@ -223,6 +225,10 @@ private fun loadBearingIds(root: File) {
     has("SecureStore.kt", "\"companion\"")
     has("SecureStore.kt", "\"brand.\$mac\"")
     has("RideService.kt", "\"vida_ride\"")
+    has("ChargeLive.kt", "\"charge_live\"")
+    // Renaming the widget's receiver removes the widgets people placed.
+    has("AndroidManifest.xml", "android:name=\"dev.codesurgen.ruta.ScooterWidget\"")
+    has("Widget.kt", "class ScooterWidget : AppWidgetProvider()")
     has("Vehicle.kt", "HERO_VIDA(\"hero_vida\"")
     has("Vehicle.kt", "TVS_IQUBE(\"tvs_iqube\"")
 }

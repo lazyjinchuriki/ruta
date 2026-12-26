@@ -157,6 +157,8 @@ the scooter display showed), not where it came from in someone else's code.
 | `PhoneBridge.kt` | Media sessions, volume, calls, missed-call and message counts, headset |
 | `BatteryAnalytics.kt`, `Range.kt`, `RideMath.kt`, `RideTracker.kt`, `RideService.kt`, `TelemetryStore.kt` | BMS decoding, range model, charge ETA and alerts, ride recording (foreground service), SQLite history and CSV export |
 | `RangeCheck.kt`, `Alerts.kt` | Range check against the Maps route; rider alerts |
+| `ChargeLive.kt`, `ChargeLiveText.kt` | Live charging status: the ongoing notification (a Live Update on Android 16+) and its host-tested wording and rules |
+| `Widget.kt`, `WidgetText.kt`, `res/layout/widget_*.xml`, `res/xml/widget_scooter_info.xml` | Home-screen widget: receiver, stored snapshot and drawing; host-tested snapshot, throttle and wording |
 | `Parking.kt`, `ParkingRules.kt` | The remembered parked spot and when to save it |
 | `Demo.kt`, `DemoData.kt` | Demo scenarios and synthetic history |
 | `DiagLog.kt`, `Platform.kt` | Diagnostics log; main-thread coroutine dispatcher |

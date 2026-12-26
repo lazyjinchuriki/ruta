@@ -31,7 +31,7 @@ import java.util.Locale
  *    settings), Add scooter (host opens the onboarding flow).
  *  - Features: Directions, Music, Calls, Handlebar buttons, Auto-connect switches.
  *  - Alerts (2.2): range warning, charge alert with its "Notify at" 80 / 90 / 100 % group, charging
- *    stopped, remember where I park, show who messaged (sender on the scooter's music line; off by
+ *    stopped, live charging status (the ongoing notification of [ChargeLive]), remember where I park, show who messaged (sender on the scooter's music line; off by
  *    default, needs no notification permission); a "Notifications off · Allow" row while alerts can't reach the
  *    shade (they still show in-app). Settings live in [Alerts].
  *  - Permissions: one row each (icon in the standard tonal circle, name, check or error-coloured
@@ -110,6 +110,8 @@ class MoreScreen(private val host: Host) : Screen {
         "Once per charge, when the scooter reaches the charge below. Needs the scooter connected while it charges")
     private val stoppedAlert = alertSwitch(AlertKind.CHARGE_STOPPED, "Charging stopped", null, "ev_station",
         "When the charge stops rising for ${ChargeDetector.STALL_MS / 60_000} min below the charge you chose. Needs the scooter connected while it charges")
+    private val liveSwitch = alertSwitch(AlertKind.CHARGE_LIVE, "Live charging status", "While charging", "bolt",
+        "An ongoing notification with the charge and the time left while the scooter is connected and charging. A Live Update on Android 16 and later")
     private val parkingSwitch = alertSwitch(AlertKind.PARKING, "Remember where I park", null, "pin_drop",
         "Saves where you leave the scooter; Home shows it while you're away. Off forgets it")
     private val messageSwitch = alertSwitch(AlertKind.MESSAGE_SENDER, "Show who messaged", "On the scooter display", "chat",
@@ -167,6 +169,7 @@ class MoreScreen(private val host: Host) : Screen {
         alerts.addView(rangeAlert)
         alerts.addView(ChargeAlertBlock())
         alerts.addView(stoppedAlert)
+        alerts.addView(liveSwitch)
         alerts.addView(parkingSwitch)
         alerts.addView(messageSwitch)
         alerts.addView(assistantSwitch)
@@ -476,6 +479,8 @@ class MoreScreen(private val host: Host) : Screen {
             // the rider's real setting also in demo mode, so the rider's spot goes then as well (the demo's
             // spot is simulated and stays): a later "on" never brings back a days-old spot.
             if (kind == AlertKind.PARKING && !on) Parking.forget(ctx)
+            // "Live charging status" follows its switch at once, mid-charge too (it posts nothing in demo mode).
+            if (kind == AlertKind.CHARGE_LIVE) ChargeLive.update(ctx)
             main.haptic(HapticFeedbackConstants.CLOCK_TICK)
             renderAlerts(force = true)
         }.apply { tooltipText = tip }
@@ -483,6 +488,7 @@ class MoreScreen(private val host: Host) : Screen {
     private fun setTarget(index: Int) {
         val target = Alerts.TARGETS.getOrNull(index) ?: return
         Alerts.setChargeTarget(ctx, target)
+        ChargeLive.update(ctx) // The live charging status counts to the new target.
         targetGroup.chartTick()
         renderAlerts(force = true)
     }
@@ -509,17 +515,19 @@ class MoreScreen(private val host: Host) : Screen {
         val range = Alerts.enabled(ctx, AlertKind.RANGE)
         val charge = Alerts.enabled(ctx, AlertKind.CHARGE_TARGET)
         val stopped = Alerts.enabled(ctx, AlertKind.CHARGE_STOPPED)
+        val live = Alerts.enabled(ctx, AlertKind.CHARGE_LIVE)
         val parking = Alerts.enabled(ctx, AlertKind.PARKING)
         val messages = Alerts.enabled(ctx, AlertKind.MESSAGE_SENDER)
         val assistant = Alerts.enabled(ctx, AlertKind.ASSISTANT_ON_MUTE)
         val target = Alerts.chargeTarget(ctx)
         val demo = host.demoActive
-        val key = listOf(range, charge, stopped, parking, messages, assistant, target, alertAccess, notificationsBlocked, demo)
+        val key = listOf(range, charge, stopped, live, parking, messages, assistant, target, alertAccess, notificationsBlocked, demo)
         if (key == alertsKey) return
         alertsKey = key
         rangeAlert.checked = range
         chargeAlert.checked = charge
         stoppedAlert.checked = stopped
+        liveSwitch.checked = live
         parkingSwitch.checked = parking
         messageSwitch.checked = messages
         assistantSwitch.checked = assistant
@@ -528,7 +536,7 @@ class MoreScreen(private val host: Host) : Screen {
         Alerts.TARGETS.indices.forEach { targetGroup.setSegmentEnabled(it, charge || stopped) }
         stoppedAlert.setSupporting(if (target >= 100) "Before full" else "Before $target %")
         // Demo mode posts no alerts and simulates a set-up app (no "Allow" rows, as in Permissions).
-        accessRow.visible(!demo && (range || charge || stopped) && alertAccess != AlertAccess.ON)
+        accessRow.visible(!demo && (range || charge || stopped || live) && alertAccess != AlertAccess.ON)
         accessButton.text = if (alertAccess == AlertAccess.ASK && !notificationsBlocked) "Allow" else "Settings"
     }
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home-screen widget, dark, Android 11 fallback (tones of seed #8BD450 like values/colors.xml).
+         values-night-v31/colors.xml maps the same names to the system palettes. -->
+    <color name="widget_surface">#FF2A3324</color>
+    <color name="widget_on_surface">#FFE1E3DE</color>
+    <color name="widget_on_surface_variant">#FFC2C8BC</color>
+    <color name="widget_primary">#FFADD28A</color>
+</resources>

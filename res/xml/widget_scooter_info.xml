@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Provider info of the "Scooter status" widget (ScooterWidget in Widget.kt). Placed 3×1 by
+     default, resizable from 2×1 to about 4×2 cells. Android redraws it every half hour (the minimum)
+     so a widget left by a killed app falls back to "Not connected"; live updates come from the app.
+     targetCell*, maxResize*, previewLayout and description are Android 12+ and ignored on 11. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/widget_scooter"
+    android:maxResizeHeight="220dp"
+    android:maxResizeWidth="360dp"
+    android:minHeight="40dp"
+    android:minResizeHeight="40dp"
+    android:minResizeWidth="110dp"
+    android:minWidth="180dp"
+    android:previewLayout="@layout/widget_scooter_preview"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="1"
+    android:targetCellWidth="3"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

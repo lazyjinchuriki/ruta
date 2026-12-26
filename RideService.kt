@@ -40,7 +40,7 @@ class RideService : Service() {
     private val chargeWatch = ChargeWatch()
     /** A "Charging stopped" alert is up: removed when charging resumes (it would no longer be true). */
     private var stoppedPosted = false
-    private val onLive: () -> Unit = { updateNotification(); watchCharge() }
+    private val onLive: () -> Unit = { updateNotification(); watchCharge(); phoneSurfaces() }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -51,6 +51,8 @@ class RideService : Service() {
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, "Scooter connection", NotificationManager.IMPORTANCE_LOW))
         Alerts.ensureChannel(this)
+        ChargeLive.ensureChannel(this)
+        ChargeLive.reset(this) // One left by a process that was killed while charging.
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -69,6 +71,9 @@ class RideService : Service() {
 
     override fun onDestroy() {
         RideLive.removeListener(onLive)
+        // The link is over: no live charging status, and the widget says so with its last values.
+        ChargeLive.clear(this)
+        Widget.linkEnded(this)
         tracker?.stop()
         tracker = null
         running = false
@@ -117,6 +122,17 @@ class RideService : Service() {
             }
             null -> {}
         }
+    }
+
+    /**
+     * The phone-only surfaces fed from the live state: the live charging status ([ChargeLive]) and the
+     * home-screen widget ([Widget]). Each decides by itself what to do and stays out of demo mode;
+     * neither may ever break the link service.
+     */
+    private fun phoneSurfaces() {
+        val state = RideLive.state
+        runCatching { ChargeLive.update(this, state) }
+        runCatching { Widget.update(this, state) }
     }
 
     /** What the notification shows: a one-line state ([title]), detail ([text]) and a state glyph ([icon], drawable name). */
