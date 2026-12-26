@@ -35,7 +35,7 @@ Company Ltd. Source code: https://github.com/CODESURGEN/ruta
 Only over Bluetooth, only to the scooter you connect, and only for its display:
 - Google Maps turn directions (Hero Vida; not sent to a TVS iQube yet), the song and artist playing, the
   caller's name or number, and (Hero Vida) missed-call and unread-message counts.
-- If you turn on "Show who messaged": the app name and the sender's name of a new message. Its text only if
+- With "Show who messaged" (on by default in this fork): the app name and the sender's name of a new message. Its text only if
   you also turn on "Show the message text" (Hero Vida, off by default): then the first 60 characters scroll on
   the display. With "Message popup" (off by default) the sender's name is shown as a call-style popup; the text
   is not sent to the scooter for it, the phone reads it aloud when you press accept.
@@ -43,15 +43,18 @@ Only over Bluetooth, only to the scooter you connect, and only for its display:
   and signal strength in the phone-status frame; on a TVS iQube only while the scooter needs it to keep
   sending data, and you can turn it off under **More › Experimental › Scooter clock**.
 
+With "Reply when I reject" (off by default), rejecting a message popup sends one fixed sentence to that person
+through the messaging app's own reply button. Never to groups, and at most once per chat every 30 minutes.
+
 Ruta never sends your phone number, contact list, location or account details to the scooter, and never sends
 any command that controls the vehicle.
 
 ## What Ruta reads and why
 | Permission | Used for |
 |---|---|
-| Nearby devices (Bluetooth) | Find and connect to your scooter. On Android 12+ this is not used to find your location. |
+| Nearby devices (Bluetooth) | Find and connect to your scooter. On Android 12+ this is not used to find your location. With "Connect with Ruta closed" (off by default) Android also watches for your scooter's address while Ruta is closed, and starts again after a reboot. |
 | Location | Record rides, remember where you parked, and count down the distance to the next turn. Used while a ride or scooter link is active, or while Ruta is open during Google Maps navigation. No background-location permission. On Android 11, Android also requires Location to scan for Bluetooth devices, so it is needed to find your scooter. |
-| Notification access | Read Google Maps navigation notifications (turn-by-turn), what is playing, the caller name from call notifications, and missed-call and message notifications from any app (for example phone, SMS, WhatsApp, Telegram, Signal, Messenger) to show directions, music, the caller and missed-call / unread counts on the scooter display. If you turn on "Show who messaged" (More › Alerts, off by default), the app name and the sender's name (or the group's name) of a new message may be shown on the scooter display for a few seconds; the message text is read only while you have "Show the message text" or "Message popup" on (both off by default), is kept in memory for at most the last 5 messages of the ride and is never written to the log, and a sender shown only as a phone number (or a name in a script Ruta cannot write in Latin letters) shows as "New message". Notification contents are not sent anywhere; only the diagnostics log above may keep parts of them for 7 days. |
+| Notification access | Read Google Maps navigation notifications (turn-by-turn), what is playing, the caller name from call notifications, and missed-call and message notifications from any app (for example phone, SMS, WhatsApp, Telegram, Signal, Messenger) to show directions, music, the caller and missed-call / unread counts on the scooter display. With "Show who messaged" (More › Alerts, on by default in this fork), the app name and the sender's name (or the group's name) of a new message may be shown on the scooter display for a few seconds; the message text is read only while you have "Show the message text" or "Message popup" on (both off by default), is kept in memory for at most the last 5 messages of the ride and is never written to the log, and a sender shown only as a phone number (or a name in a script Ruta cannot write in Latin letters) shows as "New message". Notification contents are not sent anywhere; only the diagnostics log above may keep parts of them for 7 days. |
 | Phone, call log, contacts | Know when a call rings, get the caller's number (Android provides it only with the call-log permission) and turn it into a contact name for the scooter display. Ruta does not copy your call log or contact list. |
 | Answer calls | Accept or reject a call from the handlebar buttons. |
 | Notifications | Ride and charging status, charge and range alerts. |

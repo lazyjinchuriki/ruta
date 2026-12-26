@@ -13,22 +13,25 @@ fun main() {
 
 private fun pauses() {
     val minute = AutoLinkRules.MINUTE
-    eq(AutoLinkRules.pause(LinkEnd.USER, 0), 60 * minute, "a Disconnect is respected for an hour")
-    eq((0..5).map { AutoLinkRules.pause(LinkEnd.IDLE, it) / minute }, listOf(10L, 20L, 40L, 60L, 60L, 60L), "unused links wait longer")
-    eq((0..5).map { AutoLinkRules.pause(LinkEnd.FAILED, it) / minute }, listOf(2L, 5L, 15L, 30L, 30L, 30L), "failed links wait longer")
-    eq(AutoLinkRules.pause(LinkEnd.LOST, 3), minute, "after a ride: soon again")
+    eq(AutoLinkRules.pause(LinkEnd.USER, 0, used = true), 60 * minute, "a Disconnect is respected for an hour")
+    eq((0..5).map { AutoLinkRules.pause(LinkEnd.IDLE, it, used = false) / minute }, listOf(10L, 20L, 40L, 60L, 60L, 60L), "unused links wait longer")
+    eq((0..5).map { AutoLinkRules.pause(LinkEnd.FAILED, it, used = false) / minute }, listOf(2L, 5L, 15L, 30L, 30L, 30L), "failed links wait longer")
+    eq(AutoLinkRules.pause(LinkEnd.LOST, 3, used = true), minute, "after a ride: soon again")
+    eq(AutoLinkRules.pause(LinkEnd.IDLE, 4, used = true), 10 * minute, "parked after a ride: the night before does not count")
+    eq(AutoLinkRules.pause(LinkEnd.LOST, 2, used = false), 40 * minute, "an unused link at the edge of range backs off")
 
     // A night next to a parked scooter: at most a handful of links.
     var now = 0L; var repeats = 0; var links = 0
     while (now < 8 * 60 * minute) {
         links++
-        now += AutoLinkRules.IDLE_RELEASE_MS + AutoLinkRules.pause(LinkEnd.IDLE, repeats)
+        now += AutoLinkRules.IDLE_RELEASE_MS + AutoLinkRules.pause(LinkEnd.IDLE, repeats, used = false)
         repeats = AutoLinkRules.repeats(LinkEnd.IDLE, repeats, used = false)
     }
     check(links <= 11) { "$links links in 8 hours" }
     eq(AutoLinkRules.repeats(LinkEnd.IDLE, 3, used = true), 0, "a used link starts over")
-    eq(AutoLinkRules.repeats(LinkEnd.LOST, 3, used = false), 0, "riding away starts over")
-    check(LinkEnd.entries.all { AutoLinkRules.pause(it, 99) <= AutoLinkRules.USER_PAUSE_MS }) { "no pause is longer than the clock check allows" }
+    eq(AutoLinkRules.repeats(LinkEnd.LOST, 3, used = true), 0, "riding away starts over")
+    eq(AutoLinkRules.repeats(LinkEnd.LOST, 1, used = false), 2, "dropping unused counts")
+    check(LinkEnd.entries.all { AutoLinkRules.pause(it, 99, used = false) <= AutoLinkRules.USER_PAUSE_MS }) { "no pause is longer than the clock check allows" }
     check(!AutoLinkRules.endsPause(LinkEnd.USER) && AutoLinkRules.endsPause(LinkEnd.IDLE) && AutoLinkRules.endsPause(null)) { "earbuds never undo a Disconnect" }
 }
 
@@ -42,6 +45,15 @@ private fun idleWatch() {
     check(!watch.update(10_500, false, charging = true, riding = false)) { "charging keeps it" }
     check(!watch.update(11_000, false, charging = false, riding = false) && watch.update(12_000, false, charging = false, riding = false)) { "after charging" }
     check(watch.used) { "still counts as used" }
+
+    // Charging with the scooter off: only the rising charge shows it at first.
+    watch.reset()
+    check(!watch.update(0, false, charging = false, riding = false, soc = 60.0)) { "start" }
+    check(!watch.update(900, false, charging = false, riding = false, soc = 60.3) && watch.used) { "a rising charge is use" }
+    check(!watch.update(1_800, false, charging = false, riding = false, soc = 60.4)) { "counts from the last rise" }
+    check(watch.update(2_900, false, charging = false, riding = false, soc = 60.4)) { "no further rise: let go" }
+    watch.reset()
+    check(!watch.update(0, false, charging = false, riding = false, soc = 60.0) && watch.update(1_000, false, charging = false, riding = false, soc = 59.9) && !watch.used) { "a falling charge is not use" }
 }
 
 private fun replies() {

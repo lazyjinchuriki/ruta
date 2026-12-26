@@ -360,7 +360,7 @@ class MainActivity : Activity(), Host {
         super.onStart()
         visible = true
         AutoLink.appVisible = true
-        AutoLink.clearPause(this)
+        AutoLink.opened(this)
         AutoLink.refresh(this)
         // Linked while Ruta was closed: this screen takes the link over.
         if (HeadlessLink.active) { HeadlessLink.release(); tookOver = true; userDisconnected = false; autoConnectPending = true }
@@ -402,6 +402,8 @@ class MainActivity : Activity(), Host {
         foreground()?.let { (name, screen) -> screenCall(name, "hide", Unit) { screen.onHide() } }
         PhoneBridge.stop(this)
         AutoLink.appVisible = false
+        // Left before onResume could connect: the service of the link taken over must not stay behind.
+        if (tookOver) { tookOver = false; if (current.phase == LinkPhase.IDLE && !current.reconnecting) onEnded(linkLost = false) }
         AutoLink.refresh(this)
         super.onStop()
     }
@@ -1090,6 +1092,7 @@ class MainActivity : Activity(), Host {
         ui.launch(io) { runCatching { telemetry.newSession(session) } }
         lastError = null
         AutoLink.end = null
+        AutoLink.clearPause(this)
         current.connect(mac, pin = null)
         RideInputs.link(current.phase)
         if (current.phase != LinkPhase.IDLE) startRideService()

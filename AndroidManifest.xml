@@ -82,15 +82,16 @@
             </intent-filter>
         </service>
 
-        <!-- "Connect with Ruta closed": its own scan result and alarm, reboot and app update. -->
-        <receiver android:name="dev.codesurgen.ruta.AutoLinkReceiver" android:exported="false">
+        <!-- "Connect with Ruta closed": its own scan result and alarm, reboot and app update. Both receivers
+             are off until that switch is on (AutoLink.receivers). -->
+        <receiver android:name="dev.codesurgen.ruta.AutoLinkReceiver" android:enabled="false" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
             </intent-filter>
         </receiver>
         <!-- Earbuds connected. Exported: the Bluetooth app sends it; only the system may send this action. -->
-        <receiver android:name="dev.codesurgen.ruta.HeadsetReceiver" android:exported="true">
+        <receiver android:name="dev.codesurgen.ruta.HeadsetReceiver" android:enabled="false" android:exported="true">
             <intent-filter>
                 <action android:name="android.bluetooth.device.action.ACL_CONNECTED"/>
             </intent-filter>

@@ -10,6 +10,7 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanSettings
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -57,7 +58,8 @@ object AutoLink {
         }
         val scooter = runCatching { Scooters.active(context) }.getOrNull() ?: return null
         if (scooter.brand != Brand.HERO_VIDA || Sim.isSimAddress(scooter.mac)) return null
-        return scooter.takeIf { it.hasPin || bonded(context, it.mac) }
+        // Only a paired scooter: pairing by itself, unseen, is not wanted (the rider may have unpaired it).
+        return scooter.takeIf { bonded(context, it.mac) }
     }
 
     @SuppressLint("MissingPermission")
@@ -68,22 +70,48 @@ object AutoLink {
     /** Starts, postpones or ends the watch to match the switch, the link and the pause. */
     fun refresh(context: Context) {
         val app = context.applicationContext
+        if (!receivers(app)) return // Off, and was off before: nothing runs.
         val scooter = target(app)
-        if (scooter == null || appVisible || RideService.running || Demo.active) { stopWatching(app); return }
+        if (scooter == null) { stopWatching(app); return }
+        if (appVisible || RideService.running || Demo.active) { stopWatching(app); alarm(app, AutoLinkRules.CHECK_MS); return }
         val wait = prefs(app).getLong(KEY_UNTIL, 0L) - System.currentTimeMillis()
         // A pause longer than the longest rule means the clock was changed: ignore it.
         if (wait in 1..AutoLinkRules.USER_PAUSE_MS) { stopWatching(app); alarm(app, wait); return }
-        watch(app, scooter.mac)
+        alarm(app, AutoLinkRules.CHECK_MS)
+        watch(app, scooter)
+    }
+
+    /**
+     * The two manifest receivers are enabled only while the switch is on, so with it off Android never
+     * starts Ruta for them. False when the switch is off and they were off already.
+     */
+    private fun receivers(app: Context): Boolean {
+        val on = Alerts.enabled(app, AlertKind.AUTO_LINK)
+        val wanted = if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+        val manager = app.packageManager
+        var changed = false
+        for (type in listOf(AutoLinkReceiver::class.java, HeadsetReceiver::class.java)) runCatching {
+            val name = ComponentName(app, type)
+            if (manager.getComponentEnabledSetting(name) != wanted) {
+                manager.setComponentEnabledSetting(name, wanted, PackageManager.DONT_KILL_APP); changed = true
+            }
+        }
+        return on || changed
     }
 
     @SuppressLint("MissingPermission")
-    private fun watch(app: Context, mac: String) {
+    private fun watch(app: Context, scooter: SavedScooter) {
         val scanner = runCatching { app.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner }.getOrNull()
-        // Bluetooth off: the next earbud connection, Ruta start or reboot looks again.
+        // Bluetooth off: the next check, earbud connection or Ruta start looks again.
         if (scanner == null) { watching = false; return }
+        // By address, and by its own Bluetooth name in case the scooter does not use a public address.
+        val filters = listOfNotNull(
+            ScanFilter.Builder().setDeviceAddress(scooter.mac.uppercase()).build(),
+            scooter.bleName.takeIf { BrandRegistry.bondedBrand(it, experimentalOn = false) != null }?.let { ScanFilter.Builder().setDeviceName(it).build() }
+        )
         val result = runCatching {
             scanner.startScan(
-                listOf(ScanFilter.Builder().setDeviceAddress(mac.uppercase()).build()),
+                filters,
                 ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build(), seenIntent(app)
             )
         }
@@ -146,20 +174,26 @@ object AutoLink {
         refresh(app)
     }
 
-    /** Ruta came to the front: whatever pause there was is over. */
-    fun clearPause(context: Context) { prefs(context).edit().remove(KEY_UNTIL).remove(KEY_END).remove(KEY_REPEATS).apply() }
+    /** Ruta came to the front: a pause ends, but looking at Ruta does not undo a Disconnect; connecting does ([clearPause]). */
+    fun opened(context: Context) {
+        val paused = prefs(context).getString(KEY_END, null)?.let { name -> LinkEnd.entries.firstOrNull { it.name == name } } ?: return
+        if (AutoLinkRules.endsPause(paused)) clearPause(context)
+    }
+
+    fun clearPause(context: Context) { if (prefs(context).contains(KEY_END)) prefs(context).edit().remove(KEY_UNTIL).remove(KEY_END).remove(KEY_REPEATS).apply() }
 
     /** [RideService] stopped, so the link (Ruta's own or [HeadlessLink]'s) is over. */
     fun linkOver(context: Context, used: Boolean) {
-        pause(context.applicationContext, end ?: LinkEnd.LOST, used)
+        val reason = end ?: LinkEnd.LOST
         end = null
+        if (Alerts.enabled(context, AlertKind.AUTO_LINK)) pause(context.applicationContext, reason, used)
         refresh(context)
     }
 
     private fun pause(app: Context, reason: LinkEnd, used: Boolean) {
         val before = prefs(app).getInt(KEY_REPEATS, 0)
         prefs(app).edit()
-            .putLong(KEY_UNTIL, System.currentTimeMillis() + AutoLinkRules.pause(reason, before))
+            .putLong(KEY_UNTIL, System.currentTimeMillis() + AutoLinkRules.pause(reason, before, used))
             .putString(KEY_END, reason.name)
             .putInt(KEY_REPEATS, AutoLinkRules.repeats(reason, before, used)).apply()
     }
@@ -202,7 +236,7 @@ object HeadlessLink {
     private lateinit var app: Context
     private val stop: () -> Unit = { stop(LinkEnd.USER) }
 
-    /** Whether the link now ending was used; for [AutoLink.linkOver]. */
+    /** Whether the last link of this object was used; [RideService] passes it to [AutoLink.linkOver]. */
     val used: Boolean get() = idle.used
 
     private val events = object : HeroVidaEvents {
@@ -251,7 +285,7 @@ object HeadlessLink {
         if (link.phase != LinkPhase.READY) return
         RideInputs.range(link.connection.decodedRangeKm)
         val state = RideLive.state
-        if (idle.update(SystemClock.elapsedRealtime(), RideInputs.ignitionOn, state.charging != null, state.riding)) {
+        if (idle.update(SystemClock.elapsedRealtime(), RideInputs.ignitionOn, state.charging != null, state.riding, state.socPercent)) {
             DiagLog.append("Scooter not in use: letting go of the link")
             stop(LinkEnd.IDLE)
         }

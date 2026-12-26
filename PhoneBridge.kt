@@ -776,7 +776,7 @@ object PhoneBridge {
 
     fun notificationRemoved(service: NotificationListenerService, sbn: StatusBarNotification) = Ui.run {
         if (callNotification?.first == sbn.key) callNotification = null
-        messageStamps.remove(sbn.key); replyActions.remove(sbn.key)
+        messageStamps.remove(sbn.key); forgetReply(sbn.key)
         if (countable(service, sbn) != null) recount(service)
     }
 
@@ -864,35 +864,53 @@ object PhoneBridge {
             conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
             group = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false),
             text = if (wantsMessageText(service)) messageText(sbn) else null
-        ).copy(replyKey = rememberReply(service, sbn))
+        ).copy(replyKey = rememberReply(service, sbn, stamp))
         messageListeners.toList().forEach { it(notice) }
     }
 
     private val quickReplies = QuickReply()
-    /** The messengers' own reply actions, newest last, by notification key; kept only while that switch is on. */
-    private val replyActions = object : LinkedHashMap<String, Notification.Action>() {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Notification.Action>?) = size > 10
+    /** A messenger's own reply [action] for the notification [key]. */
+    private class Reply(val key: String, val action: Notification.Action)
+    /**
+     * Reply actions, newest last, by a token for one message of one notification; kept only while that
+     * switch is on. A newer message in the same notification replaces the token, so a popup can never
+     * answer anything but the message it shows.
+     */
+    private val replies = object : LinkedHashMap<String, Reply>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Reply>?) = size > 10
     }
 
-    /** Keeps the reply action of a one-to-one chat; null when there is none, for a group, or with the switch off. */
-    private fun rememberReply(context: Context, sbn: StatusBarNotification): String? {
-        replyActions.remove(sbn.key)
+    private fun forgetReply(key: String) { replies.values.removeAll { it.key == key } }
+
+    /**
+     * Keeps the reply action of a chat that is certainly one-to-one: the notification must say so itself
+     * (Android's MessagingStyle always writes the group flag; without it, e.g. a group MMS shown as
+     * plain text, nothing is kept) and hold messages of one person only. Null otherwise.
+     */
+    @Suppress("DEPRECATION")
+    private fun rememberReply(context: Context, sbn: StatusBarNotification, stamp: Long): String? {
+        forgetReply(sbn.key)
         if (Demo.active || !Alerts.enabled(context, AlertKind.MESSAGE_REPLY)) return null
         val notification = sbn.notification
         val extras = notification.extras
-        if (extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false) || !extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE).isNullOrBlank()) return null
+        if (!extras.containsKey(Notification.EXTRA_IS_GROUP_CONVERSATION) || extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)) return null
+        if (!extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE).isNullOrBlank()) return null
+        val senders = extras.getParcelableArray(Notification.EXTRA_MESSAGES).orEmpty().mapNotNull { (it as? Bundle)?.getCharSequence("sender")?.toString() }
+        if (senders.distinct().size > 1) return null
         val actions = notification.actions.orEmpty().toList() + Notification.WearableExtender(notification).actions
         val typed = actions.filter { action -> action?.actionIntent != null && action.remoteInputs.orEmpty().any { it.allowFreeFormInput } }
         val reply = typed.firstOrNull { it.semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY } ?: typed.singleOrNull() ?: return null
-        replyActions[sbn.key] = reply
-        return sbn.key
+        val token = "$stamp ${sbn.key}"
+        replies[token] = Reply(sbn.key, reply)
+        return token
     }
 
-    /** Sends [QuickReply.TEXT] to the chat of notification [key]; false when it is gone or was answered lately. */
-    fun quickReply(key: String): Boolean {
+    /** Sends [QuickReply.TEXT] in answer to the message of [token]; false when it is gone, was superseded, or the chat was answered lately. */
+    fun quickReply(token: String): Boolean {
         val ctx = app ?: return false
         val now = SystemClock.elapsedRealtime()
-        val action = replyActions[key] ?: return false
+        val reply = replies[token] ?: return false
+        val key = reply.key; val action = reply.action
         if (!quickReplies.allowed(key, now)) { log("Quick reply not sent: this chat got one lately"); return false }
         return runCatching {
             val inputs = action.remoteInputs

@@ -129,7 +129,7 @@ class MoreScreen(private val host: Host) : Screen {
     private val rideLiveSwitch = alertSwitch(AlertKind.RIDE_LIVE, "Live status while connected", "Range or charge", "speed",
         "Shows the range while riding, else the charge, in the status bar. A Live Update on Android 16 and later")
     private val autoLinkSwitch = alertSwitch(AlertKind.AUTO_LINK, "Connect with Ruta closed", "When the scooter is near", "bluetooth_searching",
-        "Android watches for your scooter and Ruta connects without being opened. It lets go after 5 min if the scooter is off. " +
+        "Android watches for your scooter and Ruta connects without being opened. It lets go after ${AutoLinkRules.IDLE_RELEASE_MS / AutoLinkRules.MINUTE} min if the scooter is off. " +
             "Set Ruta's battery use to Unrestricted. My VIDA can't connect at the same time")
     private val assistantSwitch = alertSwitch(AlertKind.ASSISTANT_GESTURE, "Assistant from the handlebar", "Press its button twice", "headphones",
         "Play/pause twice within about a second opens the phone's assistant in your earbuds. Diagnostics, Teach assistant button picks another press")
@@ -505,6 +505,7 @@ class MoreScreen(private val host: Host) : Screen {
             if (kind == AlertKind.CHARGE_LIVE) ChargeLive.update(ctx)
             // Off ends the watch now; on takes effect when Ruta leaves the screen.
             if (kind == AlertKind.AUTO_LINK) AutoLink.refresh(ctx)
+            if (kind == AlertKind.RIDE_LIVE) RideService.toggled?.invoke()
             main.haptic(HapticFeedbackConstants.CLOCK_TICK)
             renderAlerts(force = true)
         }.apply { tooltipText = tip }

@@ -38,6 +38,8 @@ class RideService : Service() {
     /** The link was READY at least once since the service started: a later drop is a reconnect. */
     private var wasReady = false
     private val chargeWatch = ChargeWatch()
+    /** The last link of this service was [HeadlessLink]'s. */
+    private var headless = false
     /** A "Charging stopped" alert is up: removed when charging resumes (it would no longer be true). */
     private var stoppedPosted = false
     private val onLive: () -> Unit = { updateNotification(); watchCharge(); phoneSurfaces() }
@@ -48,6 +50,7 @@ class RideService : Service() {
         super.onCreate()
         DiagLog.init(this)
         running = true
+        toggled = { updateNotification() }
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, "Scooter connection", NotificationManager.IMPORTANCE_LOW))
         Alerts.ensureChannel(this)
@@ -58,14 +61,21 @@ class RideService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            RideRuntime.stopConnection?.invoke(); stopSelf(); return START_NOT_STICKY
+            // By start id: a start that is already on its way must still reach startForeground.
+            RideRuntime.stopConnection?.invoke(); stopSelf(startId); return START_NOT_STICKY
         }
         goForeground()
         if (tracker == null) {
             RideLive.addListener(onLive)
             tracker = RideTracker(this).also { it.start() }
         }
-        if (intent?.action == ACTION_AUTO && !HeadlessLink.start(this)) stopSelf()
+        when (intent?.action) {
+            // Ruta may have come to the front meanwhile: its own link wins, and there is never a second one.
+            ACTION_AUTO -> if (RideRuntime.stopConnection == null) {
+                if (!AutoLink.appVisible && HeadlessLink.start(this)) headless = true else stopSelf(startId)
+            }
+            null -> headless = false
+        }
         return START_NOT_STICKY
     }
 
@@ -85,7 +95,8 @@ class RideService : Service() {
         tracker = null
         running = false
         hasLocationType = false
-        AutoLink.linkOver(this, HeadlessLink.used)
+        toggled = null
+        AutoLink.linkOver(this, used = !headless || HeadlessLink.used)
         super.onDestroy()
     }
 
@@ -243,6 +254,9 @@ class RideService : Service() {
         private const val ACTION_REFRESH = "REFRESH"
         private const val ID = 7001
         private const val CHANNEL = "vida_ride"
+
+        /** Redraws the running service's notification; for "Live status while connected". Null when not running. */
+        var toggled: (() -> Unit)? = null; private set
 
         /** True between onCreate and onDestroy (main thread). */
         @Volatile var running = false; private set

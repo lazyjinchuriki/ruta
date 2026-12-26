@@ -12,7 +12,7 @@ package dev.codesurgen.ruta
  */
 data class MessageNotice(
     val app: String, val sender: String, val text: String? = null,
-    /** The notification to answer with [QuickReply]; null when it cannot be answered (a group, no reply action, switch off). */
+    /** Token of the message to answer with [QuickReply]; null when it cannot be answered (a group, no reply action, switch off). */
     val replyKey: String? = null
 ) {
     /** What 0x0305 carries for the names alone: both fields ASCII-folded and cut to 14 characters. */

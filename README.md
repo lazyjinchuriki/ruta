@@ -27,12 +27,15 @@ calls on the scooter's own display. Everything stays on your phone: no account, 
 - ⛽ **Range check.** "12 km spare", "Tight" or "Short by 4 km" for the route you are on.
 - 🎵 **Music.** Song, artist and volume on the display; handlebar buttons play, skip and change volume.
 - 📞 **Calls.** Caller name on the display; answer or reject from the handlebar; missed calls and messages.
-- 💬 **Show who messaged.** The sender's name on the music line, and on the road line of the navigation screen when the turn is not close; next / previous on the handlebar page through the last five. Further options, each off by default: also while music plays, the message text, a call-style popup that reads the message aloud.
+- 💬 **Show who messaged.** The sender's name on the music line, and on the road line of the navigation screen when the turn is not close; next / previous on the handlebar page through the last five. By default also while music plays. Options that start off: the message text, a call-style popup that reads the message aloud on accept, and a fixed reply when you reject it.
 - 🗺️ **Ride receipts.** Rides recorded with the phone's GPS: route map, start and end, distance, speeds, battery used.
 - 📈 **Insights.** 24 h / 7 d / 30 d charts for charge, range, temperature, health, pack balance and charging.
 - 📍 **Find my scooter.** Remembers where you parked; one tap for walking directions.
 - 🔔 **Alerts.** Charged to 80 / 90 / 100 %, charging stopped, not enough range for the route.
 - 🔋 **Live charging status.** While the scooter is connected and charging: the charge, a bar toward your charge target and the time left, as one quiet ongoing notification (a Live Update on Android 16 and later).
+- 🏍️ **Live status while connected.** Range while riding, else the charge, in the status bar (a Live Update on Android 16 and later).
+- 🔌 **Connect with Ruta closed.** Optional (off by default, Hero Vida, Android 12+): Android watches for your scooter and Ruta connects without being opened; it lets go after a few minutes if the scooter is off. Rides record once Ruta has been opened.
+- 🎙️ **Assistant from the handlebar.** Press play/pause twice, or teach Ruta another button under More › Diagnostics.
 - 📱 **Home-screen widget.** Charge, range, Riding / Parked / Charging / Not connected and when Ruta last read them.
 - 🔐 **Saved scooters.** Several scooters, each with its own PIN, stored encrypted on the phone.
 - 🎨 **Material 3 Expressive.** Dynamic colour, big glanceable numbers, dark theme.
