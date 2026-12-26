@@ -152,8 +152,9 @@ object PhoneBridge {
 
     /**
      * New-message listeners ("Show who messaged", [MessageAlerter]): called on the main thread with the
-     * app and sender of a message notification that is new (not a re-post), never its text. Names are
-     * read only while someone listens.
+     * app and sender of a message notification that is new (not a re-post). Its text comes along only
+     * while the rider has "Show the message text" or "Message popup" on (More > Alerts); otherwise it
+     * is never read. Names are read only while someone listens.
      */
     private val messageListeners = linkedSetOf<(MessageNotice) -> Unit>()
     fun addMessageListener(listener: (MessageNotice) -> Unit) { messageListeners += listener }
@@ -795,7 +796,8 @@ object PhoneBridge {
      * "Show who messaged": a message notification that is new (a newer stamp than this key had, and
      * from the last minute) goes to the message listeners as app + sender. Group summaries are
      * skipped (their child carries the sender). Reads only the title, the conversation title and
-     * the group flag, never EXTRA_TEXT or the messages' text. Only known messengers and the default
+     * the group flag; EXTRA_TEXT or the newest message's text only when [wantsMessageText] (two
+     * opt-in switches), and never into the log. Only known messengers and the default
      * SMS app: other apps' CATEGORY_MESSAGE titles are often content ("Rs 5,000 credited"), so they
      * only count.
      */
@@ -816,9 +818,23 @@ object PhoneBridge {
             pkg, label, pkg == sms,
             title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
             conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString(),
-            group = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
+            group = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false),
+            text = if (wantsMessageText(service)) messageText(sbn) else null
         )
         messageListeners.toList().forEach { it(notice) }
+    }
+
+    /** The rider asked for the message itself: on the display's second line, or read aloud from the popup. */
+    private fun wantsMessageText(context: Context): Boolean =
+        !Demo.active && Alerts.enabled(context, AlertKind.MESSAGE_SENDER) &&
+            (Alerts.enabled(context, AlertKind.MESSAGE_TEXT) || Alerts.enabled(context, AlertKind.MESSAGE_POPUP))
+
+    /** The newest MessagingStyle message's text, else the notification text. */
+    @Suppress("DEPRECATION")
+    private fun messageText(sbn: StatusBarNotification): String? {
+        val extras = sbn.notification.extras
+        val newest = extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.mapNotNull { it as? Bundle }?.maxByOrNull { it.getLong("time", 0L) }
+        return newest?.getCharSequence("text")?.toString()?.takeIf { it.isNotBlank() } ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
     }
 
     /** How many calls/messages one notification stands for ("3 missed calls", MessagingStyle history, badge number). */

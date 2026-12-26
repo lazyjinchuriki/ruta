@@ -26,6 +26,12 @@ import android.provider.Settings
  */
 enum class AlertKind {
     RANGE, CHARGE_TARGET, CHARGE_STOPPED, PARKING, MESSAGE_SENDER,
+    /** Options of [MESSAGE_SENDER], all off until switched on: alerts may cover the song text of playing music. */
+    MESSAGE_OVER_MUSIC,
+    /** The alert's second line scrolls the message text behind the sender ([MessageAlerts.senderLine]). */
+    MESSAGE_TEXT,
+    /** A new message shows as the cluster's incoming-call popup; accept reads it aloud ([MessagePopup]). */
+    MESSAGE_POPUP,
     /** No alert either: the handlebar's mute gesture opens the phone's assistant instead of muting. */
     ASSISTANT_ON_MUTE
 }
@@ -61,9 +67,15 @@ object Alerts {
 
     // ------------------------------------------------------------------ settings
 
-    /** The switch for [kind]. Defaults: range warning, charge alert and parking on; charging stopped and show who messaged off. */
-    fun enabled(context: Context, kind: AlertKind): Boolean =
-        prefs(context).getBoolean(key(kind), kind != AlertKind.CHARGE_STOPPED && kind != AlertKind.MESSAGE_SENDER)
+    /**
+     * The switch for [kind]. Defaults: range warning, charge alert, parking and the assistant gesture on;
+     * charging stopped, show who messaged and its options ([OFF_BY_DEFAULT]) off.
+     */
+    fun enabled(context: Context, kind: AlertKind): Boolean = prefs(context).getBoolean(key(kind), kind !in OFF_BY_DEFAULT)
+
+    private val OFF_BY_DEFAULT = setOf(
+        AlertKind.CHARGE_STOPPED, AlertKind.MESSAGE_SENDER, AlertKind.MESSAGE_OVER_MUSIC, AlertKind.MESSAGE_TEXT, AlertKind.MESSAGE_POPUP
+    )
 
     fun setEnabled(context: Context, kind: AlertKind, on: Boolean) {
         prefs(context).edit().putBoolean(key(kind), on).apply()
@@ -112,7 +124,8 @@ object Alerts {
             AlertKind.RANGE -> ID_RANGE
             AlertKind.CHARGE_TARGET -> ID_CHARGE
             AlertKind.CHARGE_STOPPED -> ID_STOPPED
-            AlertKind.PARKING, AlertKind.MESSAGE_SENDER, AlertKind.ASSISTANT_ON_MUTE -> return
+            AlertKind.PARKING, AlertKind.MESSAGE_SENDER, AlertKind.MESSAGE_OVER_MUSIC, AlertKind.MESSAGE_TEXT, AlertKind.MESSAGE_POPUP,
+            AlertKind.ASSISTANT_ON_MUTE -> return
         }
         runCatching { manager(context)?.cancel(id) }
     }
@@ -199,6 +212,9 @@ object Alerts {
         AlertKind.CHARGE_STOPPED -> "alert_charge_stopped"
         AlertKind.PARKING -> "alert_parking"
         AlertKind.MESSAGE_SENDER -> "alert_message_sender"
+        AlertKind.MESSAGE_OVER_MUSIC -> "alert_message_over_music"
+        AlertKind.MESSAGE_TEXT -> "alert_message_text"
+        AlertKind.MESSAGE_POPUP -> "alert_message_popup"
         AlertKind.ASSISTANT_ON_MUTE -> "assistant_on_mute"
     }
 
@@ -208,6 +224,9 @@ object Alerts {
         AlertKind.CHARGE_STOPPED -> "charging stopped"
         AlertKind.PARKING -> "remember where I park"
         AlertKind.MESSAGE_SENDER -> "show who messaged"
+        AlertKind.MESSAGE_OVER_MUSIC -> "message alerts while music plays"
+        AlertKind.MESSAGE_TEXT -> "show the message text"
+        AlertKind.MESSAGE_POPUP -> "message popup"
         AlertKind.ASSISTANT_ON_MUTE -> "assistant on mute"
     }
 

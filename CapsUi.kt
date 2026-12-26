@@ -58,6 +58,12 @@ object CapsUi {
     /** More › Alerts › "Show who messaged": only when the display can show a sender. */
     fun messageAlerts(caps: Capabilities): Boolean = caps.message != MessageStyle.NONE
 
+    /**
+     * The options under "Show who messaged" (also while music plays, message text, popup): only where
+     * the sender goes to the song line and Ruta drives the inbox and the popup itself (Hero Vida).
+     */
+    fun messageOptions(caps: Capabilities): Boolean = caps.message == MessageStyle.SONG_LINE_OPT_IN
+
     /** The Navigate preview's road, cut where the scooter display cuts it (Vida: RoadNames.TFT_CHARS, then "…"). */
     fun previewRoad(caps: Capabilities, roadText: String): String {
         val text = roadText.trim()

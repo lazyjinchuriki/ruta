@@ -113,7 +113,15 @@ class MoreScreen(private val host: Host) : Screen {
     private val parkingSwitch = alertSwitch(AlertKind.PARKING, "Remember where I park", null, "pin_drop",
         "Saves where you leave the scooter; Home shows it while you're away. Off forgets it")
     private val messageSwitch = alertSwitch(AlertKind.MESSAGE_SENDER, "Show who messaged", "On the scooter display", "chat",
-        "Sender name on the scooter's music line when nothing is playing")
+        "Sender name on the scooter's music line when nothing is playing. Next and previous page through the last ${MessageAlerts.INBOX_SIZE}")
+    private val messageMusicSwitch = alertSwitch(AlertKind.MESSAGE_OVER_MUSIC, "Also while music plays", "Covers the song for a moment", "music_note",
+        "A new message replaces the song text for ${MessageAlerts.SHOW_MS / 1000} s, then the song comes back")
+    private val messageTextSwitch = alertSwitch(AlertKind.MESSAGE_TEXT, "Show the message text", "Scrolls after the sender", "sms",
+        "The first ${MessageAlerts.TEXT_SHOWN} characters of the message scroll on the second line. Anyone near the scooter can read them")
+    private val messagePopupSwitch = alertSwitch(AlertKind.MESSAGE_POPUP, "Message popup", "Accept reads it aloud", "notifications",
+        "A new message shows like an incoming call for ${MessagePopups.SHOW_MS / 1000} s: accept reads it aloud in your earbuds, reject closes it. " +
+            "Never during a call or within ${MessagePopups.NEAR_TURN_M} m of a turn; at most one every ${MessagePopups.MIN_GAP_MS / 60_000} min")
+    private val messageOptions = listOf(messageMusicSwitch, messageTextSwitch, messagePopupSwitch)
     private val assistantSwitch = alertSwitch(AlertKind.ASSISTANT_ON_MUTE, "Assistant from the handlebar", "Mute gesture opens it", "headphones",
         "The scooter's mute gesture opens the phone's assistant in your earbuds instead of muting")
     private val targetGroup = ButtonGroup(
@@ -169,6 +177,9 @@ class MoreScreen(private val host: Host) : Screen {
         alerts.addView(stoppedAlert)
         alerts.addView(parkingSwitch)
         alerts.addView(messageSwitch)
+        alerts.addView(messageMusicSwitch)
+        alerts.addView(messageTextSwitch)
+        alerts.addView(messagePopupSwitch)
         alerts.addView(assistantSwitch)
         page.add(alerts, 0)
 
@@ -277,6 +288,7 @@ class MoreScreen(private val host: Host) : Screen {
         shownCaps = caps
         for ((feature, row) in featureRows) row.visible(CapsUi.supports(caps, feature))
         messageSwitch.visible(CapsUi.messageAlerts(caps))
+        messageOptions.forEach { it.visible(CapsUi.messageOptions(caps)) }
     }
 
     // ------------------------------------------------------------------ scooters
@@ -511,10 +523,13 @@ class MoreScreen(private val host: Host) : Screen {
         val stopped = Alerts.enabled(ctx, AlertKind.CHARGE_STOPPED)
         val parking = Alerts.enabled(ctx, AlertKind.PARKING)
         val messages = Alerts.enabled(ctx, AlertKind.MESSAGE_SENDER)
+        val messageMusic = Alerts.enabled(ctx, AlertKind.MESSAGE_OVER_MUSIC)
+        val messageText = Alerts.enabled(ctx, AlertKind.MESSAGE_TEXT)
+        val messagePopup = Alerts.enabled(ctx, AlertKind.MESSAGE_POPUP)
         val assistant = Alerts.enabled(ctx, AlertKind.ASSISTANT_ON_MUTE)
         val target = Alerts.chargeTarget(ctx)
         val demo = host.demoActive
-        val key = listOf(range, charge, stopped, parking, messages, assistant, target, alertAccess, notificationsBlocked, demo)
+        val key = listOf(range, charge, stopped, parking, messages, messageMusic, messageText, messagePopup, assistant, target, alertAccess, notificationsBlocked, demo)
         if (key == alertsKey) return
         alertsKey = key
         rangeAlert.checked = range
@@ -522,6 +537,11 @@ class MoreScreen(private val host: Host) : Screen {
         stoppedAlert.checked = stopped
         parkingSwitch.checked = parking
         messageSwitch.checked = messages
+        messageMusicSwitch.checked = messageMusic
+        messageTextSwitch.checked = messageText
+        messagePopupSwitch.checked = messagePopup
+        // The options keep their setting but do nothing (and cannot be changed) while "Show who messaged" is off.
+        messageOptions.forEach { it.isEnabled = messages }
         assistantSwitch.checked = assistant
         targetGroup.select(Alerts.TARGETS.indexOf(target).coerceAtLeast(0))
         // The target matters to both charge switches ("Notify at", "Before 80 %").

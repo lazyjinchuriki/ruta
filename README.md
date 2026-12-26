@@ -27,7 +27,7 @@ calls on the scooter's own display. Everything stays on your phone: no account, 
 - ⛽ **Range check.** "12 km spare", "Tight" or "Short by 4 km" for the route you are on.
 - 🎵 **Music.** Song, artist and volume on the display; handlebar buttons play, skip and change volume.
 - 📞 **Calls.** Caller name on the display; answer or reject from the handlebar; missed calls and messages.
-- 💬 **Show who messaged.** Optional (off by default): the sender's name on the music line when nothing is playing.
+- 💬 **Show who messaged.** Optional (off by default): the sender's name on the music line when nothing is playing; next / previous on the handlebar page through the last five. Further options, each off by default: also while music plays, the message text, a call-style popup that reads the message aloud.
 - 🗺️ **Ride receipts.** Rides recorded with the phone's GPS: route map, start and end, distance, speeds, battery used.
 - 📈 **Insights.** 24 h / 7 d / 30 d charts for charge, range, temperature, health, pack balance and charging.
 - 📍 **Find my scooter.** Remembers where you parked; one tap for walking directions.
